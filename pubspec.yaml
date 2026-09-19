@@ -2,6 +2,7 @@ name: mebabl_commerce
 description: Commerce SDK for Mebabl Platform.
 version: 1.0.0
 
+repository: https://github.com/aliMerdan110/mebabl_commerce
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
