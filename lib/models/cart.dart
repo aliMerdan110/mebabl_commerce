@@ -3,26 +3,35 @@ import 'cart_item.dart';
 class Cart {
   final String id;
   final List<CartItem> items;
-  final int totalPrice;
+  final num totalPrice;
   final String currency;
 
   const Cart({
     required this.id,
     required this.items,
     required this.totalPrice,
-    required this.currency,
+    this.currency = '',
   });
 
   factory Cart.fromJson(Map<String, dynamic> json) {
-    final items = json['items'] as List<dynamic>? ?? [];
+    final rawItems = json['items'] as List<dynamic>? ?? const [];
+    final items = rawItems
+        .whereType<Map>()
+        .map((item) => CartItem.fromJson(
+              item.map((key, value) => MapEntry(key.toString(), value)),
+            ))
+        .toList(growable: false);
 
     return Cart(
-      id: json['id'] as String,
-      items: items
-          .map((item) => CartItem.fromJson(item as Map<String, dynamic>))
-          .toList(),
-      totalPrice: (json['totalPrice'] as num?)?.toInt() ?? 0,
-      currency: json['currency'] as String,
+      id: (json['id'] ?? json['cartId'])?.toString() ?? '',
+      items: items,
+      totalPrice: _number(json['totalAmount'] ?? json['totalPrice']),
+      currency: json['currency']?.toString() ??
+          (items.isNotEmpty ? items.first.currency : ''),
     );
   }
+
+  static num _number(Object? value) => value is num
+      ? value
+      : num.tryParse(value?.toString() ?? '') ?? 0;
 }

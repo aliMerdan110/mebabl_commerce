@@ -1,127 +1,259 @@
+import 'package:mebabl_core/mebabl_core.dart';
+
 import 'package:mebabl_commerce/models/cart.dart';
 import 'package:mebabl_commerce/models/order.dart';
 import 'package:mebabl_commerce/models/product.dart';
+import 'package:mebabl_commerce/models/product_category.dart';
+import 'package:mebabl_commerce/models/product_page.dart';
 import 'package:mebabl_commerce/models/purchase.dart';
-import 'package:mebabl_core/mebabl_core.dart';
+import 'package:mebabl_commerce/models/storefront_store.dart';
 
-
+/// Commerce client for the Mebabl/Babilo SDK.
+///
+/// Storefront reads use the application-scoped catalog endpoints. Cart and
+/// order operations continue to use the authenticated SDK-user endpoints.
 class MebablCommerceService {
   final MebablCore core;
 
-  const MebablCommerceService({
-    required this.core,
-  });
+  const MebablCommerceService({required this.core});
 
-  Future<List<Product>> getProducts({
+  static const String _catalogPath = '/api/sdk/commerce/catalog';
+  static const String _commercePath = '/api/sdk/commerce';
+
+  /// Returns the paginated public storefront catalog.
+  Future<ProductPage> getProductPage({
+    String? storeId,
+    String? categoryId,
+    String? search,
+    String sort = 'Newest',
     int page = 1,
-    int pageSize = 20,
+    int pageSize = 24,
   }) async {
+    _validatePage(page, pageSize);
     final response = await core.http.get(
-      '/api/sdk/commerce/products',
+      '$_catalogPath/products',
+      authMode: MebablAuthMode.application,
       queryParameters: {
+        if (storeId != null && storeId.trim().isNotEmpty)
+          'storeId': storeId.trim(),
+        if (categoryId != null && categoryId.trim().isNotEmpty)
+          'categoryId': categoryId.trim(),
+        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+        'sort': sort,
         'page': page,
         'pageSize': pageSize,
       },
     );
 
-    final data = response.data as List<dynamic>;
+    final payload = _asMap(response.data);
+    return ProductPage.fromJson(payload);
+  }
 
-    return data
-        .map((item) => Product.fromJson(item as Map<String, dynamic>))
-        .toList();
+  /// Convenience wrapper retained for applications that only need products.
+  Future<List<Product>> getProducts({
+    String? storeId,
+    String? categoryId,
+    String? search,
+    String sort = 'Newest',
+    int page = 1,
+    int pageSize = 24,
+  }) async {
+    final result = await getProductPage(
+      storeId: storeId,
+      categoryId: categoryId,
+      search: search,
+      sort: sort,
+      page: page,
+      pageSize: pageSize,
+    );
+    return result.items;
   }
 
   Future<Product> getProduct(String productId) async {
+    _validateId(productId, 'productId');
     final response = await core.http.get(
-      '/api/sdk/commerce/products/$productId',
+      '$_catalogPath/products/${Uri.encodeComponent(productId)}',
+      authMode: MebablAuthMode.application,
     );
+    return Product.fromJson(_asMap(response.data));
+  }
 
-    return Product.fromJson(response.data as Map<String, dynamic>);
+  Future<List<StorefrontStore>> getStores({
+    int page = 1,
+    int pageSize = 24,
+  }) async {
+    _validatePage(page, pageSize);
+    final response = await core.http.get(
+      '$_catalogPath/stores',
+      queryParameters: {'page': page, 'pageSize': pageSize},
+      authMode: MebablAuthMode.application,
+    );
+    return _asList(response.data)
+        .map(StorefrontStore.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<StorefrontStore> getStore(String slug) async {
+    final normalized = slug.trim();
+    if (normalized.isEmpty) throw ArgumentError.value(slug, 'slug');
+    final response = await core.http.get(
+      '$_catalogPath/stores/${Uri.encodeComponent(normalized)}',
+      authMode: MebablAuthMode.application,
+    );
+    return StorefrontStore.fromJson(_asMap(response.data));
+  }
+
+  Future<List<ProductCategory>> getCategories(String storeId) async {
+    _validateId(storeId, 'storeId');
+    final response = await core.http.get(
+      '$_catalogPath/stores/${Uri.encodeComponent(storeId)}/categories',
+      authMode: MebablAuthMode.application,
+    );
+    return _asList(response.data)
+        .map(ProductCategory.fromJson)
+        .toList(growable: false);
+  }
+
+  /// Builds the public product-image route from the API's documented DTO IDs.
+  /// The binary content endpoint remains protected by product/store checks.
+  String getProductImageUrl({
+    required String productId,
+    required String storageFileId,
+  }) {
+    _validateId(productId, 'productId');
+    _validateId(storageFileId, 'storageFileId');
+    final base = core.config.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+    return '$base$_catalogPath/products/${Uri.encodeComponent(productId)}'
+        '/images/${Uri.encodeComponent(storageFileId)}/content';
   }
 
   Future<Cart> getCart() async {
     final response = await core.http.get(
-      '/api/sdk/commerce/cart',
+      '$_commercePath/cart',
+      authMode: MebablAuthMode.user,
     );
-
-    return Cart.fromJson(response.data as Map<String, dynamic>);
+    return Cart.fromJson(_asMap(response.data));
   }
 
   Future<Cart> addToCart({
     required String productId,
     required int quantity,
   }) async {
-    final response = await core.http.post(
-      '/api/sdk/commerce/cart/items',
-      data: {
-        'productId': productId,
-        'quantity': quantity,
-      },
+    _validateId(productId, 'productId');
+    if (quantity < 1) throw ArgumentError.value(quantity, 'quantity');
+    // The API responds with the created cart-item ID, not a Cart document.
+    await core.http.post(
+      '$_commercePath/cart/items',
+      data: {'productId': productId, 'quantity': quantity},
+      authMode: MebablAuthMode.user,
     );
-
-    return Cart.fromJson(response.data as Map<String, dynamic>);
+    return getCart();
   }
 
   Future<Cart> updateCartItem({
     required String itemId,
     required int quantity,
   }) async {
-    final response = await core.http.patch(
-      '/api/sdk/commerce/cart/items/$itemId',
-      data: {
-        'quantity': quantity,
-      },
+    _validateId(itemId, 'itemId');
+    if (quantity < 1) throw ArgumentError.value(quantity, 'quantity');
+    // The SDK API contract uses PUT and returns NoContent on success.
+    await core.http.put(
+      '$_commercePath/cart/items/${Uri.encodeComponent(itemId)}',
+      data: {'quantity': quantity},
+      authMode: MebablAuthMode.user,
     );
-
-    return Cart.fromJson(response.data as Map<String, dynamic>);
+    return getCart();
   }
 
-  Future<void> removeCartItem(String itemId) async {
+  Future<Cart> removeCartItem(String itemId) async {
+    _validateId(itemId, 'itemId');
     await core.http.delete(
-      '/api/sdk/commerce/cart/items/$itemId',
+      '$_commercePath/cart/items/${Uri.encodeComponent(itemId)}',
+      authMode: MebablAuthMode.user,
     );
+    return getCart();
   }
 
   Future<Order> createOrder() async {
     final response = await core.http.post(
-      '/api/sdk/commerce/orders',
+      '$_commercePath/orders',
+      authMode: MebablAuthMode.user,
     );
-
-    return Order.fromJson(response.data as Map<String, dynamic>);
+    final payload = _asMap(response.data);
+    final orderId = (payload['id'] ?? payload['orderId'])?.toString();
+    if (orderId == null || orderId.trim().isEmpty) {
+      throw const FormatException(
+        'The create-order response did not contain an order ID.',
+      );
+    }
+    return getOrder(orderId);
   }
 
-  Future<List<Order>> getOrders({
-    int page = 1,
-    int pageSize = 20,
-  }) async {
+  Future<List<Order>> getOrders({int page = 1, int pageSize = 20}) async {
+    _validatePage(page, pageSize);
     final response = await core.http.get(
-      '/api/sdk/commerce/orders',
-      queryParameters: {
-        'page': page,
-        'pageSize': pageSize,
-      },
+      '$_commercePath/orders',
+      queryParameters: {'page': page, 'pageSize': pageSize},
+      authMode: MebablAuthMode.user,
     );
-
-    final data = response.data as List<dynamic>;
-
-    return data
-        .map((item) => Order.fromJson(item as Map<String, dynamic>))
-        .toList();
+    return _asList(response.data)
+        .map(Order.fromJson)
+        .toList(growable: false);
   }
 
   Future<Order> getOrder(String orderId) async {
+    _validateId(orderId, 'orderId');
     final response = await core.http.get(
-      '/api/sdk/commerce/orders/$orderId',
+      '$_commercePath/orders/${Uri.encodeComponent(orderId)}',
+      authMode: MebablAuthMode.user,
     );
-
-    return Order.fromJson(response.data as Map<String, dynamic>);
+    return Order.fromJson(_asMap(response.data));
   }
 
+  /// Kept for source compatibility with SDK 1.0.0.
+  ///
+  /// The currently supplied commerce API contract has no `purchase` route.
+  /// Payment initiation must be connected only after the phase-21 payment
+  /// endpoint/provider contract is published by the backend.
+  @Deprecated(
+    'The legacy purchase endpoint is not present in the current API contract. '
+    'Use the payment API when the backend payment route is available.',
+  )
   Future<Purchase> purchase(String orderId) async {
-    final response = await core.http.post(
-      '/api/sdk/commerce/orders/$orderId/purchase',
+    _validateId(orderId, 'orderId');
+    throw UnsupportedError(
+      'Payment initiation is not exposed by the current Commerce API contract.',
     );
+  }
 
-    return Purchase.fromJson(response.data as Map<String, dynamic>);
+  static Map<String, dynamic> _asMap(Object? value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) {
+      return value.map((key, item) => MapEntry(key.toString(), item));
+    }
+    throw const FormatException('The Commerce API returned an invalid object.');
+  }
+
+  static List<Map<String, dynamic>> _asList(Object? value) {
+    if (value is List) {
+      return value
+          .whereType<Map>()
+          .map((item) => item.map((key, val) => MapEntry(key.toString(), val)))
+          .toList(growable: false);
+    }
+    // The legacy products endpoint returned a raw array. Accept that shape for
+    // forward/backward compatibility, but all catalog reads use ProductPage.
+    throw const FormatException('The Commerce API returned an invalid list.');
+  }
+
+  static void _validateId(String value, String name) {
+    if (value.trim().isEmpty) throw ArgumentError.value(value, name);
+  }
+
+  static void _validatePage(int page, int pageSize) {
+    if (page < 1) throw ArgumentError.value(page, 'page');
+    if (pageSize < 1 || pageSize > 100) {
+      throw ArgumentError.value(pageSize, 'pageSize');
+    }
   }
 }

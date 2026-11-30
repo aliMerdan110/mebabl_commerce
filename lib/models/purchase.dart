@@ -1,7 +1,7 @@
 class Purchase {
   final String id;
   final String orderId;
-  final int amount;
+  final num amount;
   final String currency;
   final String status;
   final DateTime createdAt;
@@ -17,12 +17,17 @@ class Purchase {
 
   factory Purchase.fromJson(Map<String, dynamic> json) {
     return Purchase(
-      id: json['id'] as String,
-      orderId: json['orderId'] as String,
-      amount: (json['amount'] as num).toInt(),
-      currency: json['currency'] as String,
-      status: json['status'] as String,
-      createdAt: DateTime.parse(json['createdAt'] as String),
+      id: json['id']?.toString() ?? '',
+      orderId: json['orderId']?.toString() ?? '',
+      amount: _number(json['amount']),
+      currency: json['currency']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'Unknown',
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
     );
   }
+
+  static num _number(Object? value) => value is num
+      ? value
+      : num.tryParse(value?.toString() ?? '') ?? 0;
 }

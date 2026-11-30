@@ -3,7 +3,7 @@ import 'order_item.dart';
 class Order {
   final String id;
   final List<OrderItem> items;
-  final int totalPrice;
+  final num totalPrice;
   final String currency;
   final String status;
   final DateTime createdAt;
@@ -20,20 +20,25 @@ class Order {
   });
 
   factory Order.fromJson(Map<String, dynamic> json) {
-    final items = json['items'] as List<dynamic>? ?? [];
-
+    final rawItems = json['items'] as List<dynamic>? ?? const [];
     return Order(
-      id: json['id'] as String,
-      items: items
-          .map((item) => OrderItem.fromJson(item as Map<String, dynamic>))
-          .toList(),
-      totalPrice: (json['totalPrice'] as num?)?.toInt() ?? 0,
-      currency: json['currency'] as String,
-      status: json['status'] as String,
-      createdAt: DateTime.parse(json['createdAt'] as String),
-      updatedAt: json['updatedAt'] == null
-          ? null
-          : DateTime.parse(json['updatedAt'] as String),
+      id: (json['id'] ?? json['orderId'])?.toString() ?? '',
+      items: rawItems
+          .whereType<Map>()
+          .map((item) => OrderItem.fromJson(
+                item.map((key, value) => MapEntry(key.toString(), value)),
+              ))
+          .toList(growable: false),
+      totalPrice: _number(json['totalAmount'] ?? json['totalPrice']),
+      currency: json['currency']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'Unknown',
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      updatedAt: DateTime.tryParse(json['updatedAt']?.toString() ?? ''),
     );
   }
+
+  static num _number(Object? value) => value is num
+      ? value
+      : num.tryParse(value?.toString() ?? '') ?? 0;
 }

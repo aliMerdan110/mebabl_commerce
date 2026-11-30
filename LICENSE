@@ -1,3 +1,62 @@
-Copyright (c) 2026 Ali Mardan. All rights reserved.
+# MebablPlatform Commercial SDK License
 
-Licensed under the MIT License.
+**Copyright (c) 2026 Ali Mardan. All rights reserved.**
+
+This license governs use of the `mebabl_commerce` software development kit (the **"SDK"**). By installing, accessing, or using the SDK, the licensee agrees to these terms. If the licensee does not agree, the SDK must not be used.
+
+## 1. License grant
+
+Subject to payment of any applicable license fees and continued compliance with this agreement, the copyright holder grants the licensee a limited, non-exclusive, non-transferable, non-sublicensable license to:
+
+- use the SDK in applications that the licensee develops and operates;
+- integrate the SDK into the licensee's application and distribute the SDK only as compiled or otherwise non-separately-accessible components of that application; and
+- make reasonable modifications strictly necessary to integrate the SDK into the licensee's applications, provided those modifications are not distributed as a standalone SDK or competing SDK product.
+
+The specific commercial package, subscription, seat, application, or usage limits (if any) are those stated in the applicable purchase order, invoice, or separate written agreement. This document does not itself promise a particular support or service level.
+
+## 2. Restrictions
+
+Except where mandatory law expressly permits otherwise or the copyright holder gives prior written permission, the licensee must not:
+
+- sell, rent, lease, sublicense, publish, share, or redistribute the SDK as a standalone product;
+- offer the SDK, or a substantially similar repackaging of it, as a competing SDK, framework, or developer service;
+- reverse engineer, decompile, or disassemble the SDK except to the extent such restriction is prohibited by law;
+- remove or alter copyright, proprietary-rights, or license notices;
+- use the SDK in a way that violates applicable law or infringes another party's rights; or
+- represent that the licensee owns the SDK or the underlying MebablPlatform technology.
+
+## 3. Ownership and third-party components
+
+The SDK and all associated intellectual-property rights remain the property of the copyright holder and/or the relevant licensors. This agreement grants usage rights only; it does not transfer ownership. The SDK depends on `mebabl_core`; that dependency and any third-party components remain subject to their own applicable licenses. Nothing in this agreement overrides those licenses.
+
+## 4. Backend and service dependency
+
+The SDK is a client library for the MebablPlatform commerce API. Use of the SDK requires a separately configured and available MebablPlatform application/backend and valid credentials or customer authentication as required by each API operation. This license does not grant ownership of, or unrestricted access to, the MebablPlatform backend, hosting, infrastructure, payment services, or other platform services. Those services may be governed by separate terms.
+
+## 5. Payments are not included
+
+This SDK version does not provide a supported payment-initiation flow. Its legacy `purchase` method is retained for source compatibility and throws `UnsupportedError`. Creating an order must not be interpreted as a successful payment. Payment processing requires a separately published backend payment API and any applicable provider agreement.
+
+## 6. No warranty
+
+To the maximum extent permitted by applicable law, the SDK is provided **"AS IS"** and **"AS AVAILABLE"**, without warranties or conditions of any kind, whether express, implied, or statutory, including merchantability, fitness for a particular purpose, title, and non-infringement. The licensee is responsible for testing the SDK in its own environment and for securing its application, credentials, and customer data.
+
+## 7. Limitation of liability
+
+To the maximum extent permitted by law, the copyright holder will not be liable for indirect, incidental, special, consequential, exemplary, or punitive damages, or for loss of profits, revenue, data, goodwill, or business interruption arising out of or related to the SDK or this agreement. To the maximum extent permitted by law, the copyright holder's aggregate liability under this agreement will not exceed the amount actually paid by the licensee specifically for the SDK license during the twelve (12) months preceding the event giving rise to the claim. Nothing in this agreement excludes liability that cannot legally be excluded or limited.
+
+## 8. Termination
+
+This license remains effective until terminated. It terminates automatically if the licensee materially breaches these terms and, where the breach can be remedied, fails to remedy it within thirty (30) days after receiving written notice. Upon termination, the licensee must stop using and distributing the SDK and destroy copies in its possession, except archival copies that must be retained by law.
+
+## 9. Updates and support
+
+Updates, maintenance, compatibility changes, technical support, and service availability are not guaranteed by this license unless expressly included in a separate written agreement or commercial plan.
+
+## 10. Governing terms and contact
+
+Any additional commercial terms agreed in writing between the copyright holder and licensee take precedence over conflicting terms in this document. If a provision is unenforceable, the remaining provisions remain in effect. For licensing, permissions, or commercial inquiries, contact the SDK copyright holder through the official project repository or the contact channel stated in the applicable commercial agreement.
+
+---
+
+**Important:** This is a software license template, not legal advice. Have it reviewed for the governing jurisdiction and the commercial model before public sale or distribution.
