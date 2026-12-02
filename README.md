@@ -1,9 +1,9 @@
 # Mebabl Commerce SDK for Flutter
 
-`mebabl_commerce` is the Flutter SDK for the Mebabl/Babilo Commerce API. Version `1.3.0` aligns the storefront, customer checkout, payments, shipping, reviews, returns, merchant operations, Marketplace and analytics calls with the Phase 18–27 backend API.
+`mebabl_commerce` is the Flutter SDK for the Mebabl/Babilo Commerce API. Version `1.3.1` aligns the storefront, customer checkout, payments, shipping, reviews, returns, merchant operations, Marketplace and analytics calls with the Phase 18–27 backend API.
 
 - Package: `mebabl_commerce`
-- Version: `1.2.2`
+- Version: `1.3.1`
 - Dart SDK: `>=3.8.0 <4.0.0`
 - Core dependency: `mebabl_core: ^1.3.0`
 - License: see `LICENSE`

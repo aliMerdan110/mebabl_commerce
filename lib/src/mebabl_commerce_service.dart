@@ -154,8 +154,7 @@ class MebablCommerceService {
         if (contactPhone != null && contactPhone.trim().isNotEmpty)
           'contactPhone': contactPhone.trim(),
         'defaultShippingFee': defaultShippingFee,
-        if (freeShippingThreshold != null)
-          'freeShippingThreshold': freeShippingThreshold,
+        'freeShippingThreshold': ?freeShippingThreshold,
       },
       authMode: MebablAuthMode.user,
     );
@@ -201,9 +200,16 @@ class MebablCommerceService {
   }) {
     _validateId(productId, 'productId');
     _validateId(storageFileId, 'storageFileId');
-    final base = core.config.baseUrl.replaceFirst(RegExp(r'/+$'), '');
-    return '$base$_catalogPath/products/${Uri.encodeComponent(productId)}'
+    final base = Uri.parse(core.config.baseUrl.trim());
+    if (!base.hasScheme || !base.hasAuthority) {
+      throw const FormatException('The configured API base URL is invalid.');
+    }
+    final route = '$_catalogPath/products/${Uri.encodeComponent(productId)}'
         '/images/${Uri.encodeComponent(storageFileId)}/content';
+    // Resolve from the origin instead of concatenating strings. This avoids
+    // accidental /api/api/... paths when an environment's base URL contains
+    // a trailing API path, while matching Dio's root-relative SDK routes.
+    return base.resolve(route.startsWith('/') ? route : '/$route').toString();
   }
 
   Future<Cart> getCart() async {
@@ -268,8 +274,8 @@ class MebablCommerceService {
         if (region != null && region.trim().isNotEmpty) 'region': region.trim(),
         if (postalCode != null && postalCode.trim().isNotEmpty)
           'postalCode': postalCode.trim(),
-        if (latitude != null) 'latitude': latitude,
-        if (longitude != null) 'longitude': longitude,
+        'latitude': ?latitude,
+        'longitude': ?longitude,
         'isDefault': isDefault,
       },
       authMode: MebablAuthMode.user,

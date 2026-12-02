@@ -14,11 +14,15 @@ class ProductPage {
   });
 
   factory ProductPage.fromJson(Map<String, dynamic> json) {
-    final rawItems = json['items'] as List<dynamic>? ?? const [];
+    final rawValue = json['items'] ?? json['Items'];
+    final rawItems = rawValue is List ? rawValue : const <dynamic>[];
+    final pageValue = json['page'] ?? json['Page'];
+    final pageSizeValue = json['pageSize'] ?? json['PageSize'];
+    final totalCountValue = json['totalCount'] ?? json['TotalCount'];
     return ProductPage(
-      page: (json['page'] as num?)?.toInt() ?? 1,
-      pageSize: (json['pageSize'] as num?)?.toInt() ?? rawItems.length,
-      totalCount: (json['totalCount'] as num?)?.toInt() ?? rawItems.length,
+      page: (pageValue as num?)?.toInt() ?? 1,
+      pageSize: (pageSizeValue as num?)?.toInt() ?? rawItems.length,
+      totalCount: (totalCountValue as num?)?.toInt() ?? rawItems.length,
       items: rawItems
           .whereType<Map>()
           .map((item) => Product.fromJson(

@@ -73,6 +73,35 @@ void main() {
       expect(product.createdAt.millisecondsSinceEpoch, 0);
     });
 
+    test('Product accepts PascalCase and nested product-image records', () {
+      final product = Product.fromJson({
+        'Id': 'product-pascal',
+        'Name': 'Camera',
+        'Price': 250000,
+        'Currency': 'IQD',
+        'ImageStorageFileIds': [
+          'image-1',
+          {'StorageFileId': 'image-2'},
+          {'FileId': 'image-3'},
+        ],
+      });
+
+      expect(product.id, 'product-pascal');
+      expect(product.name, 'Camera');
+      expect(product.imageStorageFileIds, ['image-1', 'image-2', 'image-3']);
+    });
+
+    test('Product uses primary image ID as a compatibility fallback', () {
+      final product = Product.fromJson({
+        'id': 'product-primary',
+        'name': 'Watch',
+        'price': 100000,
+        'primaryStorageFileId': 'primary-image',
+      });
+
+      expect(product.imageStorageFileIds, ['primary-image']);
+    });
+
     test('ProductPage parses paginated product response', () {
       final page = ProductPage.fromJson({
         'page': 2,
@@ -86,6 +115,26 @@ void main() {
       expect(page.page, 2);
       expect(page.totalCount, 30);
       expect(page.items.single.id, 'p-1');
+    });
+
+    test('ProductPage accepts PascalCase page and image projections', () {
+      final page = ProductPage.fromJson({
+        'Page': 1,
+        'PageSize': 1,
+        'TotalCount': 1,
+        'Items': [
+          {
+            'Id': 'product-uppercase',
+            'Name': 'Tablet',
+            'Price': 300000,
+            'Currency': 'IQD',
+            'ImageStorageFileIds': ['file-123'],
+          },
+        ],
+      });
+
+      expect(page.items.single.name, 'Tablet');
+      expect(page.items.single.imageStorageFileIds, ['file-123']);
     });
 
     test('StorefrontStore and ProductCategory parse API records', () {

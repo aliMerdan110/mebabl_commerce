@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.3.2] - 2026-12-03
+
+### Fixed
+
+- Replaced 30 map-entry null checks with Dart 3.8 null-aware map elements (`?value`) to satisfy `use_null_aware_elements`.
+- Preserved omission of null optional fields in request bodies and query parameters; no API routes, payload field names, validation rules, or runtime behavior were intentionally changed.
+
+## [1.3.1] - 2026-12-03
+
+### Fixed
+
+- Product and ProductPage models now read storefront image IDs from camelCase and PascalCase DTOs and accept the current nested image relation shapes.
+- Merchant-style primary image IDs are accepted as a compatibility fallback when parsing a product response.
+- Product-image URL generation now resolves the API route against the configured origin rather than concatenating base URL strings, preventing malformed duplicated API paths.
+- Added regression coverage for storefront image identifier casing and nested image DTOs.
+
+
 ## 1.3.0
 
 - Added SDK-first merchant store profile and membership operations.
@@ -19,9 +36,6 @@
 - Documented the backend boundary: user registration assigns the default `user` role; Buyer/Merchant are onboarding journeys, while store team roles are assigned to existing users inside a store.
 - Added model tests for camelCase/PascalCase membership responses and approval-state parsing.
 
-# Changelog
-
-All notable changes to `mebabl_commerce` are documented here.
 
 ## [1.2.3] - 2026-12-02
 
