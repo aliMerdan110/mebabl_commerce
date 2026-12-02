@@ -138,13 +138,19 @@ class MebablCommerceService {
   Future<Cart> addToCart({
     required String productId,
     required int quantity,
+    String? productVariantId,
   }) async {
     _validateId(productId, 'productId');
     if (quantity < 1) throw ArgumentError.value(quantity, 'quantity');
     // The API responds with the created cart-item ID, not a Cart document.
     await core.http.post(
       '$_commercePath/cart/items',
-      data: {'productId': productId, 'quantity': quantity},
+      data: {
+        'productId': productId,
+        'quantity': quantity,
+        if (productVariantId != null && productVariantId.trim().isNotEmpty)
+          'productVariantId': productVariantId.trim(),
+      },
       authMode: MebablAuthMode.user,
     );
     return getCart();
@@ -212,12 +218,13 @@ class MebablCommerceService {
 
   /// Kept for source compatibility with SDK 1.0.0.
   ///
-  /// The currently supplied commerce API contract has no `purchase` route.
-  /// Payment initiation must be connected only after the phase-21 payment
-  /// endpoint/provider contract is published by the backend.
+  /// Compatibility stub retained for applications compiled against 1.0.x.
+  ///
+  /// The current payment API requires an explicit provider and idempotency key.
+  /// Use `createPaymentSession` from `MebablCommerceAdvancedService` instead.
   @Deprecated(
-    'The legacy purchase endpoint is not present in the current API contract. '
-    'Use the payment API when the backend payment route is available.',
+    'Use createPaymentSession(orderId, provider, idempotencyKey). '
+    'Creating an order is not payment authorization or capture.',
   )
   Future<Purchase> purchase(String orderId) async {
     _validateId(orderId, 'orderId');

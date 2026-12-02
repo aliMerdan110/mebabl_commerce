@@ -4,6 +4,11 @@ class Order {
   final String id;
   final List<OrderItem> items;
   final num totalPrice;
+  final num subtotal;
+  final num shippingAmount;
+  final num taxAmount;
+  final num discountAmount;
+  final String? discountCode;
   final String currency;
   final String status;
   final DateTime createdAt;
@@ -13,6 +18,11 @@ class Order {
     required this.id,
     required this.items,
     required this.totalPrice,
+    this.subtotal = 0,
+    this.shippingAmount = 0,
+    this.taxAmount = 0,
+    this.discountAmount = 0,
+    this.discountCode,
     required this.currency,
     required this.status,
     required this.createdAt,
@@ -30,6 +40,11 @@ class Order {
               ))
           .toList(growable: false),
       totalPrice: _number(json['totalAmount'] ?? json['totalPrice']),
+      subtotal: _number(json['subtotal']),
+      shippingAmount: _number(json['shippingAmount']),
+      taxAmount: _number(json['taxAmount']),
+      discountAmount: _number(json['discountAmount']),
+      discountCode: json['discountCode']?.toString(),
       currency: json['currency']?.toString() ?? '',
       status: json['status']?.toString() ?? 'Unknown',
       createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??

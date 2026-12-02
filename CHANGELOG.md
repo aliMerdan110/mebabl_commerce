@@ -1,12 +1,60 @@
 # Changelog
 
-All notable changes to `mebabl_commerce` are documented in this file.
+All notable changes to `mebabl_commerce` are documented here.
 
-The package follows [Semantic Versioning](https://semver.org/):
+## [1.2.1] - 2026-12-02
 
-- **MAJOR** for incompatible public API changes.
-- **MINOR** for backward-compatible functionality.
-- **PATCH** for backward-compatible fixes.
+### Fixed
+- Replaced 26 simple nullable collection `if` entries with Dart 3.8 null-aware map values; request payload omission behavior is unchanged.
+
+- Matched return requests to the backend limits: `Refund`/`Exchange` resolution, a 3–300-character request reason, 1–50 unique order lines, quantity 1–1000, 300-character line reasons, and 1000-character customer notes.
+- Capped shipping-zone names at 120 characters and country-code lists at the backend maximum of 100.
+- Matched shipping-rate names and inclusive weight bounds to the current Application API handler.
+- Kept typed review-media attachments aligned with `storedFileId` and `Image`/`Video` values.
+- Kept tax-rule creation scoped to a required merchant store for the User SDK.
+
+### Changed
+
+- Updated package version to `1.2.1` without changing the `mebabl_core ^1.3.0` dependency.
+
+### Compatibility
+
+- No backend migration is required. Developer-only operations remain in the Console and carrier webhooks remain server-to-server.
+
+## [1.2.0] - 2026-12-02
+
+### Added
+
+- Storefront promotion, product variant and product short-video models and reads.
+- Variant-aware `addToCart(productVariantId:)`.
+- Backend-shaped shipment creation using `carrierId`/`carrierName`, weight and scheduled delivery fields.
+- Store-scoped tax-rule creation validation (`merchantStoreId` is required by the current API).
+- Payment provider discovery, payment sessions and payment-attempt retrieval.
+- Refund, return, exchange and settlement operations.
+- Shipping carrier, zone, rate, quote, shipment, tracking and delivery-proof operations.
+- Tax-rule, invoice and credit-note methods.
+- Invoice PDF protected-endpoint URL helper (binary retrieval must use an authenticated downloader).
+- Verified-purchase review, statistics, merchant reply, report and moderation operations.
+- Store-member branches, warehouses, suppliers, purchase orders and warehouse transfer operations.
+- Marketplace search, listing submission, customer disputes and analytics dashboard.
+- Forward-compatible `CommerceJson` payloads for server response records whose DTOs may be extended additively.
+- Invoice DTO amount breakdown and line parsing.
+
+### Changed
+
+- Updated package version to `1.2.0`.
+- Expanded `Order` and `OrderItem` with tax/discount/shipping/variant details returned by the current backend.
+- Updated the deprecated `purchase()` guidance to use explicit provider and idempotency-key payment sessions.
+- Documented the separation between customer User JWT operations and Developer Console APIs.
+- Added typed review media attachments using the exact backend `storedFileId` and `mediaType` fields.
+- Aligned payment/refund idempotency keys to the backend 100-character limit and refund reason to 500 characters.
+- Added validation for carrier connection settings, shipping-zone list sizes, rate limits and free-shipping thresholds.
+
+### Compatibility
+
+- Requires `mebabl_core: ^1.3.0`.
+- No backend migration is introduced by this SDK update.
+- All resource permissions remain enforced by the backend; the SDK does not elevate user permissions.
 
 ## [1.1.0] - 2026-12-01
 
@@ -26,8 +74,6 @@ The package follows [Semantic Versioning](https://semver.org/):
 - Cart and order operations use User authentication.
 - Cart update uses `PUT` and mutation methods fetch and return the updated cart.
 - `createOrder` reads the created order using the ID returned by the create endpoint.
-- README now documents the current endpoint contract, authentication split, requirements, examples, and payment limitation.
-- Replaced the previous MIT notice with a proprietary commercial SDK license. Confirm the commercial terms and applicable jurisdiction before distribution.
 
 ### Fixed
 
@@ -37,7 +83,7 @@ The package follows [Semantic Versioning](https://semver.org/):
 
 ### Deprecated / Unsupported
 
-- The legacy `purchase(orderId)` method is retained for source compatibility, marked deprecated, and throws `UnsupportedError` because the supplied API contract does not expose the legacy purchase route. Payment initiation remains outside this SDK version until the backend payment API contract is available.
+- The legacy `purchase(orderId)` method is retained for source compatibility, marked deprecated, and throws `UnsupportedError` because the payment API requires an explicit provider and idempotency key. Use `createPaymentSession()`.
 
 ## [1.0.0]
 

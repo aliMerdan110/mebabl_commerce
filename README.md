@@ -1,56 +1,49 @@
 # Mebabl Commerce SDK for Flutter
 
-`mebabl_commerce` is the Flutter client SDK for the commerce storefront and authenticated customer cart/order operations exposed by MebablPlatform.
+`mebabl_commerce` is the Flutter SDK for the Mebabl/Babilo Commerce API. Version `1.2.1` aligns the storefront, customer checkout, payments, shipping, reviews, returns, merchant operations, Marketplace and analytics calls with the Phase 18–27 backend API.
 
-- **Package:** `mebabl_commerce`
-- **Version:** `1.1.0`
-- **Dart SDK:** `>=3.8.0 <4.0.0`
-- **Dependency:** `mebabl_core: ^1.3.0`
-- **License:** MebablPlatform Commercial SDK License (see [`LICENSE`](LICENSE))
+- Package: `mebabl_commerce`
+- Version: `1.2.0`
+- Dart SDK: `>=3.8.0 <4.0.0`
+- Core dependency: `mebabl_core: ^1.3.0`
+- License: see `LICENSE`
 
-## Capabilities in version 1.1.0
+## Authentication and trust boundaries
 
-### Storefront catalog (Application authentication)
+The SDK reuses the application's single initialized `MebablCore` instance. It does not create another HTTP client or store secrets.
 
-- List storefront stores with pagination.
-- Read a store by slug.
-- Read categories for a store.
-- Retrieve paginated products, optionally filtering by store, category, and search term.
-- Select catalog sorting using the API's `sort` parameter (the SDK default is `Newest`).
-- Read a product by ID.
-- Build a product image content URL from a product ID and storage file ID.
-- Parse the current product response, including variant summaries, price ranges, and product image storage IDs.
+| Operations | Auth mode |
+|---|---|
+| Storefront stores, categories, catalog, promotions, variants, videos | Application |
+| Cart, order, payment, refund, returns, exchanges | User |
+| Shipping setup, shipping quote, shipments and delivery proof | User; backend checks store membership and permissions |
+| Tax rules, invoices, credit notes, reviews and merchant operations | User; backend checks its own resource and role policies |
+| Marketplace search | Application |
+| Listing submission, customer disputes and merchant operations | User |
+| Analytics | User |
 
-### Customer cart and orders (User authentication)
+This SDK is not the Developer Console client. Platform-wide operations such as Marketplace policy, global moderation, platform commission governance, carrier credential administration and application-wide reporting must use the Developer Console's Developer JWT endpoints. Never place Developer access tokens or API secrets in a Flutter application.
 
-- Read the current customer's cart.
-- Add a product to the cart.
-- Update a cart item's quantity.
-- Remove a cart item.
-- Create an order from the current cart.
-- List the customer's orders with pagination.
-- Read an order by ID.
+A User JWT does not automatically grant merchant permissions. The backend authorizes each store, order, warehouse, shipment and operation using the signed-in user's membership and permission set.
 
-The cart mutation methods return a freshly fetched cart after the mutation. `createOrder()` reads the created order using the ID returned by the create endpoint.
+## Backend compatibility contract (Phases 18–27)
 
-## Not included / important limitations
+The SDK routes and request shapes are aligned with the current `SdkCommerce*Controller` contracts:
 
-- **Payment initiation is not supported in 1.1.0.** The deprecated `purchase()` method remains for source compatibility but throws `UnsupportedError`, because the documented API contract supplied for this SDK does not include a supported purchase/payment route.
-- Creating an order does not mean that payment has been authorized, captured, or completed.
-- This package does not provide a backend, database, hosting, payment-provider integration, or a complete storefront UI. It is a client SDK for the documented API routes below.
-- Image URL construction does not itself download or display the image. The returned URL can be passed to the application's image-loading layer. The content endpoint remains subject to backend product/store access checks.
+- Storefront reads use the Application token (`ApplicationCatalogRead`); reviews, cart, checkout, shipping setup, merchant actions, taxes, invoices, refunds and delivery proof use the Application User token.
+- Marketplace search uses the Application token; listing submission and customer disputes use the User token.
+- Payment-session, refund and return-refund idempotency keys are limited to 100 characters by the backend. Refund reasons are limited to 500 characters. Return requests require `Refund` or `Exchange`, a 3–300-character request reason, 1–50 distinct order lines, quantities from 1–1000, 300-character line reasons, and 1000-character customer notes. Shipping zone and rate names are limited to 120 characters; a zone accepts up to 100 country codes.
+- Shipment creation sends `merchantOrderId`, `carrierId` or `carrierName`, `weightGrams` and `scheduledDeliveryAtUtc` using the actual `CreateShipmentCommand` payload.
+- Tax rules created from the User SDK must include `merchantStoreId`. Platform-wide tax governance remains a Developer Console operation.
+- Review attachments send exactly `storedFileId` and `mediaType`; `mediaType` is `Image` or `Video`. Files must already be uploaded and owned by the current user.
+- Carrier webhooks are server-to-server only. The mobile SDK does not expose webhook ingestion or Developer Console carrier-secret rotation.
+- The PDF helper returns a protected endpoint only. It does not claim to download PDF bytes because the Core HTTP surface used here does not expose a documented binary response mode.
 
-## Requirements
+The Developer Console uses the Developer JWT through its same-origin Next.js API proxy. Do not reuse SDK User JWT methods for Developer operations, and do not place Developer tokens or carrier webhook secrets in a Flutter app.
 
-1. Flutter/Dart environment satisfying the constraints in `pubspec.yaml`.
-2. A configured MebablPlatform application and reachable API base URL.
-3. `mebabl_core` 1.3.x initialized with the application's configuration.
-4. Application authentication for catalog operations and a valid signed-in customer session for cart/order operations.
-5. Backend routes and DTOs compatible with the endpoint contract in this document.
+## Installation and initialization
 
-## Installation
-
-For a local SDK checkout:
+Use a local path dependency while developing:
 
 ```yaml
 dependencies:
@@ -59,161 +52,229 @@ dependencies:
     path: ../mebabl_commerce
 ```
 
-Change the path to match your project layout. If the package is distributed through a private package registry, use the version and registry configuration supplied with your commercial entitlement.
-
-Then run:
-
-```bash
-flutter pub get
-```
-
-## Initialization
-
-Initialize `MebablCore` once using the configuration and authentication flow documented by `mebabl_core`. Pass that same instance to the commerce service:
+Initialize Core and Authentication once, then share the same Core instance with Commerce:
 
 ```dart
-import 'package:mebabl_core/mebabl_core.dart';
-import 'package:mebabl_commerce/mebabl_commerce.dart';
+final core = await MebablCore.initialize();
+final auth = MebablAuthService(core: core);
+await auth.initialize();
 
-// `core` is the already initialized MebablCore instance used by the app.
 final commerce = MebablCommerceService(core: core);
 ```
 
-Do not create a separate core instance just for commerce if the application already has an initialized instance and customer session.
+Do not initialize `MebablCore` again inside a feature or screen. The same instance must hold the active Application configuration and the authenticated customer User session.
 
-## Usage examples
-
-### Load products
+## Storefront catalog
 
 ```dart
+final stores = await commerce.getStores(page: 1, pageSize: 24);
+final store = await commerce.getStore('store-slug');
+final categories = await commerce.getCategories(store.id);
+
 final page = await commerce.getProductPage(
+  storeId: store.id,
   search: 'phone',
   sort: 'PriceAsc',
   page: 1,
   pageSize: 24,
 );
 
-final products = page.items;
+final product = await commerce.getProduct(page.items.first.id);
+final promotions = await commerce.getStorePromotions(store.id);
 ```
 
-Optional filters include `storeId`, `categoryId`, and `search`. `page` must be at least 1; `pageSize` must be between 1 and 100.
+### Product variants
 
-For applications that only need the product list:
+Variant products must be selected before adding them to the cart:
 
 ```dart
-final products = await commerce.getProducts(
-  categoryId: categoryId,
-  page: 1,
-  pageSize: 24,
+final catalog = await commerce.getProductVariants(product.id);
+
+final selectedVariant = catalog.variants.firstWhere(
+  (variant) => variant.options.any((option) => option.value == '128 GB'),
+);
+
+final cart = await commerce.addToCart(
+  productId: product.id,
+  productVariantId: selectedVariant.id,
+  quantity: 1,
 );
 ```
 
-### Stores and categories
+The server remains authoritative for price and stock. Do not calculate a final checkout amount from values cached in the app.
+
+### Product videos and images
 
 ```dart
-final stores = await commerce.getStores(page: 1, pageSize: 24);
-final store = await commerce.getStore('store-slug');
-final categories = await commerce.getCategories(store.id);
-```
-
-Use the actual store identifier exposed by the returned store model for `getCategories`.
-
-### Product image URL
-
-```dart
-final imageUrl = commerce.getProductImageUrl(
+final videos = await commerce.getProductVideos(product.id);
+final videoUrl = commerce.getProductVideoContentUrl(
   productId: product.id,
-  storageFileId: image.storageFileId,
+  mediaAssetId: videos.first.mediaAssetId,
+);
+final posterUrl = commerce.getProductVideoPosterUrl(
+  productId: product.id,
+  mediaAssetId: videos.first.mediaAssetId,
 );
 ```
 
-Use the storage file ID supplied by the product/image data returned by the API. The SDK constructs the URL; the app chooses how to render it.
+Images use `getProductImageUrl(productId:, storageFileId:)`. Product image and video content endpoints return media content and support server-side access checks/range delivery as described by the backend.
 
-### Cart operations
+## Cart, order and payment
 
 ```dart
-final currentCart = await commerce.getCart();
+final cart = await commerce.getCart();
 
-final cartAfterAdd = await commerce.addToCart(
+final updatedCart = await commerce.addToCart(
   productId: product.id,
+  productVariantId: selectedVariant.id, // omit for a non-variant product
   quantity: 2,
 );
 
-final cartAfterUpdate = await commerce.updateCartItem(
-  itemId: cartItem.id,
-  quantity: 3,
+final order = await commerce.createOrder();
+
+// An order is not a paid order. Choose a provider explicitly and use a
+// persistent unique idempotency key for this checkout attempt.
+final session = await commerce.createPaymentSession(
+  orderId: order.id,
+  provider: 'YOUR_ENABLED_PROVIDER_CODE',
+  idempotencyKey: checkoutAttemptId,
 );
 
-final cartAfterRemove = await commerce.removeCartItem(cartItem.id);
+if (session.checkoutUrl != null) {
+  // Open the provider checkout URL using the host app's approved flow.
+}
 ```
 
-Quantities must be greater than or equal to 1. The API identifies cart items by their cart-item ID, not by product ID, for update and removal.
+Do not treat `createOrder()` or a created payment session as successful payment. Wait for the backend/provider-confirmed payment status. Keep the same idempotency key when retrying the same logical payment-session request.
 
-### Create and read orders
+The deprecated `purchase(orderId)` method remains only for source compatibility. It throws `UnsupportedError` because the current payment API requires an explicit provider and idempotency key. Use `createPaymentSession()`.
+
+## Refunds, returns and exchanges
+
+The SDK exposes the payment/refund/return routes:
+
+- `getPaymentProviders`, `createPaymentSession`, `getPaymentAttempts`
+- `getMyRefunds`, `getStoreRefunds`, `requestRefund`
+- `retryProviderRefund`, `completeManualRefund`
+- `requestReturn`, `getMyReturns`, `getStoreReturns`
+- `reviewReturn`, `markReturnReceived`
+- `requestReturnRefund`, `requestExchangeAdjustmentRefund`
+- `linkExchangeReplacementOrder`, `confirmExchangeAdjustmentPayment`, `completeExchange`
+- `importSettlement`, `getSettlements`
+
+Refund and settlement operations are permission-sensitive. Use them only in the merchant workflow authorized by the backend. A refund request is not a completed refund; check the returned refund status and rely on the backend's reconciliation flow. Purchase order quantities and warehouse transfer quantities are validated as positive whole units by the SDK before the backend applies its own validation.
+
+## Shipping and delivery
+
+The shipping methods match the current SDK routes:
+
+- `getShippingCarriers`, `createShippingCarrier`
+- `getShippingZones`, `configureStoreCarrier`
+- `createShippingZone`, `createShippingRate`, `getShippingQuote`
+- `createShipment(merchantOrderId:, carrierId: or carrierName:, weightGrams:, scheduledDeliveryAtUtc:)`, `getShipmentTracking`, `setShipmentLabel`
+- `rescheduleShipment`, `failShipment`
+- `createDeliveryOtp`, `completeShipmentDelivery`
+
+A shipment can be created only for an eligible merchant order and a user with the required store permission. Delivery proof requires the corresponding `delivery.proof` permission and valid proof material. Photo/signature fields must reference StoredFile IDs already uploaded through the authorized Storage/Media flow. Do not put a carrier webhook token into the mobile application. Carrier webhooks are server-to-server requests to `/api/webhooks/shipping/{carrierId}/events` and are not exposed as a Flutter SDK method.
+
+## Taxes, invoices and credit notes
+
+- `createTaxRule` (requires `merchantStoreId`, because the current User API only creates store-scoped tax rules)
+- `createInvoice`
+- `getOrderInvoices`
+- `createCreditNote`
+- `getInvoicePdfEndpoint`
+
+`getInvoicePdfEndpoint()` returns the authenticated invoice PDF endpoint. The endpoint requires the current User JWT; it is not a public download URL. Fetch the binary through an authenticated downloader that supplies the Core token. The current Core public HTTP API used by this package does not expose a documented binary `ResponseType.bytes` option, so the SDK intentionally does not pretend that a normal JSON `get()` call downloads PDF bytes.
+
+Credit notes can only be issued for refunds/invoices that meet backend validation rules. The backend reconciliation worker may issue credit notes after successful refunds; clients should refresh invoice/credit-note state rather than assume a client-side action completed the accounting process.
+
+## Reviews
 
 ```dart
-final order = await commerce.createOrder();
-final orders = await commerce.getOrders(page: 1, pageSize: 20);
-final orderDetails = await commerce.getOrder(order.id);
+final reviewId = await commerce.createReview(
+  orderItemId: purchasedOrderItemId,
+  rating: 5,
+  title: 'Excellent',
+  body: 'Arrived as described.',
+  media: [
+    {'storedFileId': storedFileId, 'mediaType': 'Image'},
+  ],
+);
+
+final reviews = await commerce.getProductReviews(
+  productId: product.id,
+  page: 1,
+  pageSize: 20,
+);
+
+final statistics = await commerce.getProductReviewStatistics(product.id);
 ```
 
-Order operations require a customer User JWT. Confirm the returned order's status with the backend; do not treat order creation as payment confirmation.
+The backend verifies purchase eligibility, duplicate review constraints, media ownership and moderation permissions. For attachments prefer `mediaInputs: [CommerceReviewMediaInput(storedFileId: ..., mediaType: 'Image')]`; accepted `mediaType` values are exactly `Image` or `Video`. Attachments must first be uploaded using the authorized Storage/Media SDK. The legacy `media` JSON parameter remains supported and is now validated against the same wire contract. Reply and moderation methods are not a bypass for merchant roles.
 
-## Authentication behavior
+## Merchant operations
 
-The service selects authentication mode per operation:
+The SDK also exposes store-member workflows:
 
-| Operation group | Auth mode |
-|---|---|
-| Storefront catalog, stores, categories, product details | `MebablAuthMode.application` |
-| Customer cart and orders | `MebablAuthMode.user` |
+- Branches, warehouses, suppliers, purchase orders and audit logs.
+- Create branch, warehouse, supplier and purchase order.
+- Receive a purchase order.
+- Transfer stock between warehouses.
+- Set a store role permission.
 
-The SDK relies on the initialized `MebablCore` instance to supply the appropriate configured credentials/tokens. The app must complete the relevant authentication flow before invoking protected customer operations.
+Example:
 
-## API endpoint contract
+```dart
+final purchaseOrderId = await commerce.createMerchantPurchaseOrder(
+  storeId: storeId,
+  warehouseId: warehouseId,
+  supplierId: supplierId,
+  currency: 'IQD',
+  items: [
+    {
+      'productId': product.id,
+      'productVariantId': selectedVariant.id,
+      'quantity': 10,
+      'unitCost': 12500,
+    },
+  ],
+);
+```
 
-| Operation | HTTP endpoint | Auth mode |
-|---|---|---|
-| List stores | `GET /api/sdk/commerce/catalog/stores` | Application |
-| Store details by slug | `GET /api/sdk/commerce/catalog/stores/{slug}` | Application |
-| Store categories | `GET /api/sdk/commerce/catalog/stores/{storeId}/categories` | Application |
-| Product catalog | `GET /api/sdk/commerce/catalog/products` | Application |
-| Product details | `GET /api/sdk/commerce/catalog/products/{productId}` | Application |
-| Product image content URL | `GET /api/sdk/commerce/catalog/products/{productId}/images/{storageFileId}/content` | Backend access checks apply |
-| Read cart | `GET /api/sdk/commerce/cart` | User |
-| Add cart item | `POST /api/sdk/commerce/cart/items` | User |
-| Update cart item | `PUT /api/sdk/commerce/cart/items/{cartItemId}` | User |
-| Remove cart item | `DELETE /api/sdk/commerce/cart/items/{cartItemId}` | User |
-| Create order | `POST /api/sdk/commerce/orders` | User |
-| List orders | `GET /api/sdk/commerce/orders` | User |
-| Order details | `GET /api/sdk/commerce/orders/{orderId}` | User |
+Use role-appropriate accounts and never assume that a successful HTTP authentication means that the user has inventory, purchasing or fulfillment permission.
 
-Catalog calls explicitly select Application authentication. Cart and order calls explicitly select User authentication.
+## Marketplace and analytics
 
-## Validation and error handling
+The SDK exposes storefront Marketplace search, listing submission, customer dispute opening/resolution, and the authenticated analytics dashboard:
 
-The SDK validates required identifiers, pagination values, and quantities before making relevant requests. Invalid values can throw `ArgumentError`. Unexpected API response shapes can throw `FormatException`. HTTP and transport failures are surfaced through the underlying `MebablCore` HTTP client; handle them in the application's error boundary/UI and avoid exposing sensitive server details to end users.
+```dart
+final results = await commerce.searchMarketplace(
+  query: 'wireless headphones',
+  page: 1,
+  pageSize: 30,
+);
 
-Recommended application behavior:
+final analytics = await commerce.getAnalyticsDashboard(
+  fromUtc: DateTime.now().toUtc().subtract(const Duration(days: 30)),
+  toUtc: DateTime.now().toUtc(),
+);
+```
 
-- Show loading, empty, success, and failure states around asynchronous calls.
-- Handle expired customer sessions by using the authentication/refresh flow provided by `mebabl_core`.
-- Re-fetch cart/order state when the application needs authoritative server data.
-- Never assume a cart mutation or order creation succeeded until the request completes successfully.
-- Do not store API secrets or user tokens in source control.
+Application-wide Marketplace settings, review/listing moderation and platform commission policy are Developer Console operations, not customer SDK functions.
 
-## Compatibility and versioning
+## Error handling and production notes
 
-This package follows Semantic Versioning (`MAJOR.MINOR.PATCH`). Version 1.1.0 requires `mebabl_core` `^1.3.0` and uses the route contract listed above. Backend route or DTO changes may require a compatible SDK release. Check [`CHANGELOG.md`](CHANGELOG.md) before upgrading.
+- Input validation throws `ArgumentError` before a request when obvious values are invalid.
+- Unexpected response payloads throw `FormatException`.
+- HTTP and transport exceptions are passed through from `MebablCore`; handle them at the app boundary and show safe user-facing errors.
+- Use backend-returned identifiers and final totals. Never trust cached prices, tax, shipping, stock or commission values for checkout.
+- Do not log payment tokens, webhook secrets, OTPs, access tokens, stored-file private URLs or payment provider responses containing sensitive fields.
+- Keep idempotency keys persistent across retries of the same operation.
+- Re-fetch cart, order, shipment, inventory and refund state after mutations when the UI needs authoritative state.
 
-## Commercial license
+## Compatibility
 
-Use and redistribution are governed by [`LICENSE`](LICENSE). The SDK may be integrated into licensee applications under the applicable commercial grant, but may not be redistributed or resold as a standalone SDK without prior written authorization. Third-party dependencies remain subject to their own licenses.
+Version `1.2.1` requires `mebabl_core ^1.3.0` and aligns with the `/api/sdk/commerce/**` routes in Commerce phases 18–27. Developer Console routes under `/api/projects/**` and `/api/developers/**` are deliberately outside this SDK because they require Developer authentication.
 
-## Project repository
-
-https://github.com/aliMerdan110/mebabl_commerce
-
-## Support and commercial inquiries
-
-For support, compatibility questions, or commercial licensing, use the contact channel provided with your MebablPlatform commercial agreement or the project repository.
+For the API/DTO contract, consult the backend source and the version's `CHANGELOG.md`.

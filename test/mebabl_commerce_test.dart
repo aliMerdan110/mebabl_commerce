@@ -122,4 +122,150 @@ void main() {
       expect(purchase.status, 'Completed');
     });
   });
+
+
+  group('Phase 18-27 commerce models', () {
+    test('Product variant catalog parses option dimensions and sellable variants', () {
+      final catalog = ProductVariantCatalog.fromJson({
+        'productId': 'product-1',
+        'productName': 'Phone',
+        'currency': 'IQD',
+        'options': [
+          {
+            'id': 'option-1',
+            'name': 'Storage',
+            'position': 0,
+            'isRequired': true,
+            'values': [
+              {'id': 'value-1', 'value': '128 GB', 'position': 0},
+            ],
+          },
+        ],
+        'variants': [
+          {
+            'id': 'variant-1',
+            'sku': 'PHONE-128',
+            'displayName': 'Phone 128 GB',
+            'price': 1250000,
+            'availableQuantity': 7,
+            'trackInventory': true,
+            'isActive': true,
+            'options': [
+              {
+                'optionId': 'option-1',
+                'optionName': 'Storage',
+                'valueId': 'value-1',
+                'value': '128 GB',
+              },
+            ],
+            'imageStorageFileIds': ['file-1'],
+          },
+        ],
+      });
+
+      expect(catalog.options.single.values.single.value, '128 GB');
+      expect(catalog.variants.single.availableQuantity, 7);
+      expect(catalog.variants.single.options.single.optionName, 'Storage');
+    });
+
+    test('Storefront promotion and product video DTOs parse backend fields', () {
+      final promotion = StorefrontPromotion.fromJson({
+        'id': 'promotion-1',
+        'storeId': 'store-1',
+        'name': 'Launch offer',
+        'triggerType': 'Coupon',
+        'discountType': 'Percentage',
+        'discountValue': 10,
+        'minimumOrderAmount': 10000,
+        'currency': 'IQD',
+        'productIds': ['product-1'],
+      });
+      final video = StorefrontProductVideo.fromJson({
+        'mediaAssetId': 'media-1',
+        'caption': 'Product demo',
+        'sortOrder': 1,
+        'durationMilliseconds': 15000,
+        'width': 1080,
+        'height': 1920,
+        'contentUrl': '/api/sdk/commerce/catalog/products/product-1/videos/media-1/content',
+        'posterUrl': '/api/sdk/commerce/catalog/products/product-1/videos/media-1/poster',
+      });
+
+      expect(promotion.discountValue, 10);
+      expect(promotion.productIds, ['product-1']);
+      expect(video.durationMilliseconds, 15000);
+      expect(video.posterUrl, contains('/poster'));
+    });
+
+    test('Payment session and analytics DTOs parse current backend responses', () {
+      final session = CommercePaymentSession.fromJson({
+        'paymentAttemptId': 'attempt-1',
+        'orderId': 'order-1',
+        'provider': 'TestProvider',
+        'status': 'Pending',
+        'checkoutUrl': 'https://payments.example/checkout',
+        'amount': 25000,
+        'currency': 'IQD',
+      });
+      final analytics = CommerceAnalyticsDashboard.fromJson({
+        'fromUtc': '2026-11-01T00:00:00Z',
+        'toUtc': '2026-12-01T00:00:00Z',
+        'ordersCount': 8,
+        'cancelledOrdersCount': 1,
+        'averageOrderValue': 32000,
+        'grossSales': 256000,
+        'discounts': 5000,
+        'taxes': 12000,
+        'shipping': 7000,
+        'refunds': 3000,
+        'netSales': 245000,
+        'cancellationRate': 12.5,
+        'refundRate': 1.2,
+        'daily': [{'date': '2026-11-30', 'sales': 20000}],
+        'topProducts': [{'productId': 'p-1', 'unitsSold': 4}],
+        'stores': [],
+        'coupons': [],
+      });
+
+      expect(session.paymentAttemptId, 'attempt-1');
+      expect(session.checkoutUrl, startsWith('https://'));
+      expect(analytics.ordersCount, 8);
+      expect(analytics.daily.single['sales'], 20000);
+    });
+
+    test('Commerce list helper unwraps a paged response', () {
+      final rows = commerceJsonList({
+        'items': [
+          {'id': 'carrier-1', 'name': 'Local Courier'},
+        ],
+        'totalCount': 1,
+      });
+
+      expect(rows.single['id'], 'carrier-1');
+    });
+  });
+
+  group('Backend wire contracts', () {
+    test('Review media serializes exact backend DTO field names and enum values', () {
+      const media = CommerceReviewMediaInput(
+        storedFileId: 'stored-file-1',
+        mediaType: 'Image',
+      );
+
+      expect(media.toJson(), {
+        'storedFileId': 'stored-file-1',
+        'mediaType': 'Image',
+      });
+    });
+
+    test('Review media supports video attachments with backend enum casing', () {
+      const media = CommerceReviewMediaInput(
+        storedFileId: 'stored-file-2',
+        mediaType: 'Video',
+      );
+
+      expect(media.toJson()['mediaType'], 'Video');
+    });
+  });
+
 }

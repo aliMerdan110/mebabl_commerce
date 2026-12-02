@@ -26,7 +26,7 @@ class CartItem {
       id: (json['id'] ?? json['cartItemId'])?.toString() ?? '',
       productId: json['productId']?.toString() ?? '',
       productName: json['productName']?.toString() ?? 'Product',
-      variantId: json['variantId']?.toString(),
+      variantId: (json['variantId'] ?? json['productVariantId'])?.toString(),
       variantName: json['variantName']?.toString(),
       unitPrice: _number(json['unitPrice']),
       quantity: (json['quantity'] as num?)?.toInt() ?? 0,
