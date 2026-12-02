@@ -5,6 +5,7 @@ import 'package:mebabl_commerce/models/order.dart';
 import 'package:mebabl_commerce/models/product.dart';
 import 'package:mebabl_commerce/models/product_category.dart';
 import 'package:mebabl_commerce/models/product_page.dart';
+import 'package:mebabl_commerce/models/merchant_store_membership.dart';
 import 'package:mebabl_commerce/models/purchase.dart';
 import 'package:mebabl_commerce/models/storefront_store.dart';
 
@@ -101,6 +102,83 @@ class MebablCommerceService {
       authMode: MebablAuthMode.application,
     );
     return StorefrontStore.fromJson(_asMap(response.data));
+  }
+
+  /// Creates a merchant store for the currently authenticated Application User.
+  ///
+  /// The backend makes the caller the store owner and may set the store to
+  /// `PendingApproval` when marketplace approval is required. Store roles are
+  /// not registration roles; they are scoped to each store membership.
+  Future<String> createMerchantStore({
+    required String name,
+    required String slug,
+    required String currency,
+    String? description,
+    String? contactEmail,
+    String? contactPhone,
+    num defaultShippingFee = 0,
+    num? freeShippingThreshold,
+  }) async {
+    final normalizedName = name.trim();
+    final normalizedSlug = slug.trim().toLowerCase();
+    final normalizedCurrency = currency.trim().toUpperCase();
+    if (normalizedName.isEmpty || normalizedName.length > 160) {
+      throw ArgumentError.value(name, 'name');
+    }
+    if (!RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$').hasMatch(normalizedSlug) ||
+        normalizedSlug.length > 180) {
+      throw ArgumentError.value(slug, 'slug');
+    }
+    if (!RegExp(r'^[A-Z]{3}$').hasMatch(normalizedCurrency)) {
+      throw ArgumentError.value(currency, 'currency');
+    }
+    if (defaultShippingFee < 0 ||
+        (freeShippingThreshold != null && freeShippingThreshold < 0) ||
+        (description?.length ?? 0) > 4000 ||
+        (contactEmail?.length ?? 0) > 320 ||
+        (contactPhone?.length ?? 0) > 32) {
+      throw ArgumentError('Store contact or shipping values are outside their allowed limits.');
+    }
+
+    final response = await core.http.post(
+      '$_commercePath/stores',
+      data: {
+        'name': normalizedName,
+        'slug': normalizedSlug,
+        'currency': normalizedCurrency,
+        if (description != null && description.trim().isNotEmpty)
+          'description': description.trim(),
+        if (contactEmail != null && contactEmail.trim().isNotEmpty)
+          'contactEmail': contactEmail.trim(),
+        if (contactPhone != null && contactPhone.trim().isNotEmpty)
+          'contactPhone': contactPhone.trim(),
+        'defaultShippingFee': defaultShippingFee,
+        if (freeShippingThreshold != null)
+          'freeShippingThreshold': freeShippingThreshold,
+      },
+      authMode: MebablAuthMode.user,
+    );
+    final payload = _asMap(response.data);
+    final id = (payload['id'] ?? payload['Id'])?.toString().trim();
+    if (id == null || id.isEmpty) {
+      throw const FormatException(
+        'The create-store response did not contain a store ID.',
+      );
+    }
+    return id;
+  }
+
+  /// Lists the current user's store memberships, including the backend role
+  /// and current approval/status value for each store.
+  Future<List<MerchantStoreMembership>> getMyStores() async {
+    final response = await core.http.get(
+      '$_commercePath/stores/mine',
+      authMode: MebablAuthMode.user,
+    );
+    return _asList(response.data)
+        .map(MerchantStoreMembership.fromJson)
+        .where((store) => store.id.isNotEmpty)
+        .toList(growable: false);
   }
 
   Future<List<ProductCategory>> getCategories(String storeId) async {

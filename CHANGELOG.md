@@ -1,3 +1,11 @@
+## [1.2.2] - 2026-12-02
+
+- Added `createMerchantStore` for authenticated merchant onboarding. The backend assigns the creator the store `Owner` membership and controls approval status.
+- Added typed `getMyStores` capability discovery using the backend's current membership role and store status.
+- Added the `MerchantStoreMembership` model, including role, status, currency and shipping summary fields.
+- Documented the backend boundary: user registration assigns the default `user` role; Buyer/Merchant are onboarding journeys, while store team roles are assigned to existing users inside a store.
+- Added model tests for camelCase/PascalCase membership responses and approval-state parsing.
+
 # Changelog
 
 All notable changes to `mebabl_commerce` are documented here.
@@ -5,7 +13,6 @@ All notable changes to `mebabl_commerce` are documented here.
 ## [1.2.1] - 2026-12-02
 
 ### Fixed
-- Replaced 26 simple nullable collection `if` entries with Dart 3.8 null-aware map values; request payload omission behavior is unchanged.
 
 - Matched return requests to the backend limits: `Refund`/`Exchange` resolution, a 3–300-character request reason, 1–50 unique order lines, quantity 1–1000, 300-character line reasons, and 1000-character customer notes.
 - Capped shipping-zone names at 120 characters and country-code lists at the backend maximum of 100.

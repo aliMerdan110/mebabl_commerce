@@ -3,6 +3,7 @@ export 'models/cart_item.dart';
 export 'models/order.dart';
 export 'models/order_item.dart';
 export 'models/product.dart';
+export 'models/merchant_store_membership.dart';
 export 'models/product_category.dart';
 export 'models/product_page.dart';
 export 'models/purchase.dart';

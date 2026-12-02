@@ -2,6 +2,45 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mebabl_commerce/mebabl_commerce.dart';
 
 void main() {
+  group('Merchant membership model', () {
+    test('parses backend role and approval status without inferring access', () {
+      final store = MerchantStoreMembership.fromJson({
+        'id': 'store-1',
+        'name': 'Babilo Store',
+        'slug': 'babilo-store',
+        'currency': 'IQD',
+        'status': 'PendingApproval',
+        'role': 'Owner',
+        'defaultShippingFee': 1500,
+        'freeShippingThreshold': 50000,
+        'createdAt': '2026-12-02T10:00:00Z',
+      });
+
+      expect(store.id, 'store-1');
+      expect(store.role, 'Owner');
+      expect(store.isOwner, isTrue);
+      expect(store.isPendingApproval, isTrue);
+      expect(store.isActive, isFalse);
+      expect(store.defaultShippingFee, 1500);
+      expect(store.freeShippingThreshold, 50000);
+    });
+
+    test('parses PascalCase membership DTOs as well', () {
+      final store = MerchantStoreMembership.fromJson({
+        'Id': 'store-2',
+        'Name': 'Second Store',
+        'Slug': 'second-store',
+        'Currency': 'USD',
+        'Status': 'Active',
+        'Role': 'Inventory',
+        'DefaultShippingFee': 0,
+      });
+
+      expect(store.role, 'Inventory');
+      expect(store.isActive, isTrue);
+    });
+  });
+
   group('Storefront models', () {
     test('Product parses the current storefront DTO', () {
       final product = Product.fromJson({

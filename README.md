@@ -1,9 +1,9 @@
 # Mebabl Commerce SDK for Flutter
 
-`mebabl_commerce` is the Flutter SDK for the Mebabl/Babilo Commerce API. Version `1.2.1` aligns the storefront, customer checkout, payments, shipping, reviews, returns, merchant operations, Marketplace and analytics calls with the Phase 18–27 backend API.
+`mebabl_commerce` is the Flutter SDK for the Mebabl/Babilo Commerce API. Version `1.2.2` aligns the storefront, customer checkout, payments, shipping, reviews, returns, merchant operations, Marketplace and analytics calls with the Phase 18–27 backend API.
 
 - Package: `mebabl_commerce`
-- Version: `1.2.0`
+- Version: `1.2.2`
 - Dart SDK: `>=3.8.0 <4.0.0`
 - Core dependency: `mebabl_core: ^1.3.0`
 - License: see `LICENSE`
@@ -25,6 +25,18 @@ The SDK reuses the application's single initialized `MebablCore` instance. It do
 This SDK is not the Developer Console client. Platform-wide operations such as Marketplace policy, global moderation, platform commission governance, carrier credential administration and application-wide reporting must use the Developer Console's Developer JWT endpoints. Never place Developer access tokens or API secrets in a Flutter application.
 
 A User JWT does not automatically grant merchant permissions. The backend authorizes each store, order, warehouse, shipment and operation using the signed-in user's membership and permission set.
+
+## Buyer and merchant account onboarding
+
+The current backend registration contract creates an ordinary Application User and assigns the default application role `user`. It does **not** accept a `Buyer`, `Merchant`, or store-team role in the registration request. The app's Buyer/Merchant choice is therefore an onboarding path, not a client-selected security role.
+
+- **Buyer:** register the normal Application User and use customer capabilities such as cart, checkout, addresses and own orders.
+- **Merchant:** register the same normal Application User, then call `createMerchantStore(...)`. The backend makes that user the store owner (`Owner`) and chooses the store status (`Active` or `PendingApproval`) from the application's Marketplace settings.
+- **Existing store member:** after sign-in, call `getMyStores()`. The returned memberships contain the actual store role and store status. Do not infer merchant access from a profile label or from the generic Application User JWT role.
+
+The backend's store-team roles are `Manager`, `Catalog`, `Inventory`, `Orders`, `Fulfillment`, `Courier` and `Staff`. These are assigned to an already-existing Application User by the store owner or an authorized manager; they are not account-registration choices. The current contract adds members by `UserId` and does not provide an invitation/acceptance workflow.
+
+The app should use the returned membership role/status only for presentation and workspace selection. Every sensitive action must still be sent to the backend, which remains the authority for store ownership, status and effective permissions.
 
 ## Backend compatibility contract (Phases 18–27)
 
