@@ -1,6 +1,6 @@
 # Mebabl Commerce SDK for Flutter
 
-`mebabl_commerce` is the Flutter SDK for the Mebabl/Babilo Commerce API. Version `1.2.2` aligns the storefront, customer checkout, payments, shipping, reviews, returns, merchant operations, Marketplace and analytics calls with the Phase 18–27 backend API.
+`mebabl_commerce` is the Flutter SDK for the Mebabl/Babilo Commerce API. Version `1.3.0` aligns the storefront, customer checkout, payments, shipping, reviews, returns, merchant operations, Marketplace and analytics calls with the Phase 18–27 backend API.
 
 - Package: `mebabl_commerce`
 - Version: `1.2.2`
@@ -287,6 +287,166 @@ Application-wide Marketplace settings, review/listing moderation and platform co
 
 ## Compatibility
 
-Version `1.2.1` requires `mebabl_core ^1.3.0` and aligns with the `/api/sdk/commerce/**` routes in Commerce phases 18–27. Developer Console routes under `/api/projects/**` and `/api/developers/**` are deliberately outside this SDK because they require Developer authentication.
+Version `1.3.0` requires `mebabl_core ^1.3.0` and exposes the current authenticated customer and merchant Commerce SDK routes from the supplied Phase 1–27 backend source. Developer Console routes under `/api/projects/**` and `/api/developers/**` are deliberately outside this SDK because they require Developer authentication.
 
 For the API/DTO contract, consult the backend source and the version's `CHANGELOG.md`.
+
+
+## Merchant-aware checkout
+
+The normal cart operations (`getCart`, `addToCart`, `updateCartItem`, and
+`removeCartItem`) continue to use the existing cart endpoints. For products
+owned by merchant stores, finalize the cart with `checkout`, not the legacy
+`createOrder()` method. The backend creates one parent order and a separate
+merchant fulfillment order for each seller.
+
+```dart
+final addresses = await commerce.getCustomerAddresses();
+final addressId = addresses.first.id; // Or let the customer select/create one.
+final orderId = await commerce.checkout(
+  addressId: addressId,
+  paymentMethod: 'CashOnDelivery',
+  idempotencyKey: 'checkout-session-unique-key',
+);
+```
+
+`createCustomerAddress` creates a delivery address when the customer has none.
+Checkout requires an address ID and uses the Application User JWT. The backend
+recalculates prices, validates stock, applies promotions, creates seller
+fulfillment orders, records the payment method, and clears the cart atomically.
+The idempotency key should be reused when retrying an uncertain request.
+
+
+## Merchant catalog management (SDK 1.3.0)
+
+The merchant workspace now uses SDK methods for every Commerce operation. Flutter screens should not call `commerce.core.http` or construct `/api/sdk/commerce/...` URLs themselves.
+
+```dart
+final stores = await commerce.getMyStores();
+final store = stores.firstWhere((item) => item.isActive);
+
+final products = await commerce.getMerchantProducts(
+  storeId: store.id,
+  page: 1,
+  pageSize: 50,
+);
+
+final productId = await commerce.createMerchantProduct(
+  storeId: store.id,
+  name: 'Phone',
+  price: 125000,
+  currency: store.currency,
+  stockQuantity: 12,
+  sku: 'PHONE-001',
+  trackInventory: true,
+);
+
+final categoryId = await commerce.createMerchantCategory(
+  storeId: store.id,
+  name: 'Phones',
+  slug: 'phones',
+);
+
+await commerce.updateMerchantProduct(
+  storeId: store.id,
+  productId: productId,
+  name: 'Phone 128 GB',
+  price: 135000,
+  currency: store.currency,
+  stockQuantity: 12,
+  isActive: true,
+  categoryId: categoryId,
+);
+
+await commerce.submitProductListing(
+  storeId: store.id,
+  productId: productId,
+);
+```
+
+### Product images
+
+Upload the image with `MebablStorageService` using the authenticated User session and the Project's published Storage Rules. Then attach the returned `StoredFile.id` through Commerce:
+
+```dart
+final stored = await storage.uploadFile(
+  filePath: image.path,
+  path: 'commerce/products/$storeId',
+  contentType: 'image/jpeg',
+);
+
+final imageLinkId = await commerce.attachMerchantProductImage(
+  storeId: storeId,
+  productId: productId,
+  storageFileId: stored.id,
+  order: 0,
+);
+```
+
+Removing a product-image link is separate from deleting the underlying Storage object. Use `removeMerchantProductImage` for the Commerce relation and use Storage deletion only when the file is no longer referenced. The public image endpoint is `getProductImageUrl` and only serves images while the product and store remain eligible.
+
+### Product options and variants
+
+```dart
+final optionId = await commerce.createMerchantProductOption(
+  storeId: storeId,
+  productId: productId,
+  name: 'Color',
+  values: const [
+    MerchantProductOptionValueInput('Black', position: 0),
+    MerchantProductOptionValueInput('White', position: 1),
+  ],
+);
+
+final catalog = await commerce.getMerchantProductVariants(
+  storeId: storeId,
+  productId: productId,
+);
+
+final blackValueId = catalog.options
+    .firstWhere((option) => option.id == optionId)
+    .values.first.id;
+
+final variantId = await commerce.createMerchantProductVariant(
+  storeId: storeId,
+  productId: productId,
+  sku: 'PHONE-BLK',
+  optionValueIds: [blackValueId],
+  displayName: 'Black',
+  stockQuantity: 5,
+  trackInventory: true,
+);
+```
+
+The SDK also provides option-value editing/removal, variant update/archive, variant-level inventory adjustments/tracking, product-level inventory adjustments and inventory-movement history. The backend owns all constraints: option combinations, SKU uniqueness, stock non-negativity, historical preservation and variant-aware checkout.
+
+### Product videos
+
+Commerce owns the product-to-video link; Media V1 owns file upload and processing. Upload a **Private** video with `MebablMediaService`, wait until its asset status is `Ready`, then call `attachMerchantProductVideo`. The product-video backend enforces a 100 MB upload cap, 30-second duration limit, media ownership and a five-video limit. Do not upload product videos as ordinary Storage objects.
+
+The Commerce SDK provides `getMerchantProductVideos`, `attachMerchantProductVideo`, `updateMerchantProductVideo` and `removeMerchantProductVideo`; use Media SDK for upload and readiness polling.
+
+## Customer and merchant order lifecycle (SDK 1.3.0)
+
+The SDK exposes customer order history/tracking/cancellation/delivery confirmation and merchant order listing/details/status, shipment creation, courier shipment listing/status, delivery proof and cash-on-delivery collection. Marketplace products must be purchased with `checkout()` rather than deprecated `createOrder()`.
+
+```dart
+final addresses = await commerce.getCustomerAddresses();
+final parentOrderId = await commerce.checkout(
+  addressId: addresses.first.id,
+  paymentMethod: 'CashOnDelivery',
+  idempotencyKey: checkoutAttemptKey,
+);
+
+final merchantOrders = await commerce.getMerchantOrders(
+  storeId: storeId,
+  page: 1,
+  pageSize: 30,
+);
+```
+
+## Remaining platform boundary
+
+The SDK covers customer/merchant operations exposed by `SdkCommerce*Controller` endpoints. Developer-only operations such as Marketplace-wide settings, global listing moderation, commission governance and Developer Console analytics are intentionally excluded. They require Developer JWT and belong in the Console, not in a Flutter client.
+
+The following endpoints use `PATCH` in the backend while `MebablCore` intentionally exposes `PUT` rather than `PATCH`: store status and merchant promotion status. Apply the included backend compatibility patch, which adds `PUT` aliases to those same controller actions while retaining the existing `PATCH` routes. No command handler or database schema changes are needed.

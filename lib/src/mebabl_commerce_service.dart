@@ -1,6 +1,7 @@
 import 'package:mebabl_core/mebabl_core.dart';
 
 import 'package:mebabl_commerce/models/cart.dart';
+import 'package:mebabl_commerce/models/customer_address.dart';
 import 'package:mebabl_commerce/models/order.dart';
 import 'package:mebabl_commerce/models/product.dart';
 import 'package:mebabl_commerce/models/product_category.dart';
@@ -213,6 +214,120 @@ class MebablCommerceService {
     return Cart.fromJson(_asMap(response.data));
   }
 
+  /// Lists delivery addresses saved by the signed-in customer.
+  Future<List<CustomerAddress>> getCustomerAddresses() async {
+    final response = await core.http.get(
+      '$_commercePath/addresses',
+      authMode: MebablAuthMode.user,
+    );
+    return _asList(response.data)
+        .map(CustomerAddress.fromJson)
+        .where((address) => address.id.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  /// Saves a delivery address for the current customer and returns its ID.
+  Future<String> createCustomerAddress({
+    required String fullName,
+    required String phone,
+    required String line1,
+    required String city,
+    required String country,
+    String? line2,
+    String? region,
+    String? postalCode,
+    num? latitude,
+    num? longitude,
+    bool isDefault = false,
+  }) async {
+    final values = {
+      'fullName': fullName.trim(),
+      'phone': phone.trim(),
+      'line1': line1.trim(),
+      'city': city.trim(),
+      'country': country.trim(),
+    };
+    if (values.values.any((value) => value.isEmpty)) {
+      throw ArgumentError('Name, phone, address line, city and country are required.');
+    }
+    if (values['fullName']!.length > 160 || values['phone']!.length > 32 ||
+        values['line1']!.length > 240 || values['city']!.length > 100 ||
+        values['country']!.length > 100 || (line2?.trim().length ?? 0) > 240 ||
+        (region?.trim().length ?? 0) > 100 ||
+        (postalCode?.trim().length ?? 0) > 24 ||
+        (latitude != null && (latitude < -90 || latitude > 90)) ||
+        (longitude != null && (longitude < -180 || longitude > 180))) {
+      throw ArgumentError('One or more delivery address fields exceed backend limits.');
+    }
+
+    final response = await core.http.post(
+      '$_commercePath/addresses',
+      data: {
+        ...values,
+        if (line2 != null && line2.trim().isNotEmpty) 'line2': line2.trim(),
+        if (region != null && region.trim().isNotEmpty) 'region': region.trim(),
+        if (postalCode != null && postalCode.trim().isNotEmpty)
+          'postalCode': postalCode.trim(),
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+        'isDefault': isDefault,
+      },
+      authMode: MebablAuthMode.user,
+    );
+    final payload = _asMap(response.data);
+    final id = (payload['id'] ?? payload['Id'])?.toString().trim();
+    if (id == null || id.isEmpty) {
+      throw const FormatException('The create-address response did not contain an address ID.');
+    }
+    return id;
+  }
+
+  /// Checks out the current cart through the merchant-aware marketplace flow.
+  /// The backend creates one parent order and a separate fulfillment order per store.
+  Future<String> checkout({
+    required String addressId,
+    String paymentMethod = 'CashOnDelivery',
+    required String idempotencyKey,
+    String? customerNotes,
+    String? couponCode,
+    Map<String, String>? shippingRateIdsByStore,
+  }) async {
+    _validateId(addressId, 'addressId');
+    final normalizedPaymentMethod = paymentMethod.trim();
+    if (!const {'CashOnDelivery', 'Online'}.contains(normalizedPaymentMethod)) {
+      throw ArgumentError.value(paymentMethod, 'paymentMethod');
+    }
+    if (idempotencyKey.trim().isEmpty || idempotencyKey.trim().length > 100) {
+      throw ArgumentError.value(idempotencyKey, 'idempotencyKey');
+    }
+    if ((customerNotes?.length ?? 0) > 1000) {
+      throw ArgumentError.value(customerNotes, 'customerNotes');
+    }
+    final response = await core.http.post(
+      '$_commercePath/checkout',
+      data: {
+        'addressId': addressId.trim(),
+        'paymentMethod': normalizedPaymentMethod,
+        'idempotencyKey': idempotencyKey.trim(),
+        if (customerNotes != null && customerNotes.trim().isNotEmpty)
+          'customerNotes': customerNotes.trim(),
+        if (couponCode != null && couponCode.trim().isNotEmpty)
+          'couponCode': couponCode.trim(),
+        if (shippingRateIdsByStore != null && shippingRateIdsByStore.isNotEmpty)
+          'shippingRateIdsByStore': shippingRateIdsByStore,
+      },
+      authMode: MebablAuthMode.user,
+    );
+    final payload = _asMap(response.data);
+    final id = (payload['id'] ?? payload['orderId'] ?? payload['Id'])
+        ?.toString()
+        .trim();
+    if (id == null || id.isEmpty) {
+      throw const FormatException('The checkout response did not contain an order ID.');
+    }
+    return id;
+  }
+
   Future<Cart> addToCart({
     required String productId,
     required int quantity,
@@ -258,6 +373,11 @@ class MebablCommerceService {
     return getCart();
   }
 
+  /// Creates a legacy order for products outside merchant stores.
+  ///
+  /// Marketplace products with a `MerchantStoreId` must use [checkout] so the
+  /// backend creates the parent order and a separate fulfillment order per store.
+  @Deprecated('Use checkout() for merchant-store products.')
   Future<Order> createOrder() async {
     final response = await core.http.post(
       '$_commercePath/orders',

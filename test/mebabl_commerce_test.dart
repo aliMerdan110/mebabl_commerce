@@ -110,6 +110,25 @@ void main() {
     });
   });
 
+  group('Customer address model', () {
+    test('parses customer address DTO including default status', () {
+      final address = CustomerAddress.fromJson({
+        'id': 'address-1',
+        'fullName': 'Customer',
+        'phone': '+9647000000000',
+        'line1': 'Main street',
+        'city': 'Najaf',
+        'region': 'Najaf',
+        'country': 'Iraq',
+        'isDefault': true,
+      });
+
+      expect(address.id, 'address-1');
+      expect(address.city, 'Najaf');
+      expect(address.isDefault, isTrue);
+    });
+  });
+
   group('Customer models', () {
     test('Cart parses the backend totalAmount shape', () {
       final cart = Cart.fromJson({
@@ -281,6 +300,79 @@ void main() {
       });
 
       expect(rows.single['id'], 'carrier-1');
+    });
+  });
+
+  group('Merchant catalog models', () {
+    test('parses a merchant product DTO in camelCase and PascalCase', () {
+      final camel = MerchantStoreProduct.fromJson({
+        'id': 'product-1',
+        'name': 'Phone',
+        'price': 125000,
+        'currency': 'IQD',
+        'stockQuantity': 4,
+        'trackInventory': true,
+        'isActive': true,
+        'hasVariants': true,
+        'variantCount': 2,
+        'variantStockQuantity': 7,
+      });
+      final pascal = MerchantStoreProduct.fromJson({
+        'Id': 'product-2',
+        'Name': 'Tablet',
+        'Price': 250000,
+        'Currency': 'IQD',
+        'StockQuantity': 3,
+        'TrackInventory': false,
+        'IsActive': false,
+      });
+
+      expect(camel.name, 'Phone');
+      expect(camel.hasVariants, isTrue);
+      expect(camel.variantStockQuantity, 7);
+      expect(pascal.id, 'product-2');
+      expect(pascal.trackInventory, isFalse);
+      expect(pascal.isActive, isFalse);
+    });
+
+    test('parses merchant categories and inventory ledger rows', () {
+      final category = MerchantProductCategory.fromJson({
+        'Id': 'category-1',
+        'Name': 'Electronics',
+        'Slug': 'electronics',
+        'SortOrder': 3,
+        'IsActive': true,
+      });
+      final movement = MerchantInventoryMovement.fromJson({
+        'id': 'movement-1',
+        'quantityChange': 5,
+        'balanceAfter': 17,
+        'reason': 'Restock',
+        'variantSku': 'PHONE-BLK',
+        'variantName': 'Black',
+      });
+
+      expect(category.slug, 'electronics');
+      expect(category.sortOrder, 3);
+      expect(movement.quantityChange, 5);
+      expect(movement.balanceAfter, 17);
+      expect(movement.variantSku, 'PHONE-BLK');
+    });
+
+    test('parses merchant product video links and option value inputs', () {
+      final video = MerchantProductVideo.fromJson({
+        'id': 'link-1',
+        'mediaAssetId': 'asset-1',
+        'caption': 'Front view',
+        'sortOrder': 1,
+        'durationMilliseconds': 12000,
+        'originalSizeBytes': 4096,
+      });
+      const value = MerchantProductOptionValueInput('Large', position: 2);
+
+      expect(video.mediaAssetId, 'asset-1');
+      expect(video.durationMilliseconds, 12000);
+      expect(value.toJson(), {'Value': 'Large', 'Position': 2});
     });
   });
 

@@ -1,5 +1,6 @@
 export 'models/cart.dart';
 export 'models/cart_item.dart';
+export 'models/customer_address.dart';
 export 'models/order.dart';
 export 'models/order_item.dart';
 export 'models/product.dart';
@@ -12,3 +13,5 @@ export 'src/mebabl_commerce_service.dart';
 export 'models/commerce_advanced_models.dart';
 export 'src/mebabl_commerce_advanced_service.dart';
 export 'models/commerce_review_media_input.dart';
+export 'models/merchant_catalog_models.dart';
+export 'src/mebabl_commerce_merchant_service.dart';

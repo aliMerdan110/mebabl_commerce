@@ -1,4 +1,17 @@
-## [1.2.2] - 2026-12-02
+# Changelog
+
+## 1.3.0
+
+- Added SDK-first merchant store profile and membership operations.
+- Added typed merchant product/category models and product CRUD methods.
+- Added product option and variant lifecycle methods.
+- Added product image and processed product-video attachment methods.
+- Added product and variant inventory adjustments, tracking and inventory ledger reads.
+- Added customer order tracking/cancellation/delivery confirmation and merchant order fulfillment methods.
+- Added merchant promotion management and customer address update/delete methods.
+- Added typed models for merchant catalog records and inventory movements.
+- Removed the need for product-management UI code to issue Commerce HTTP requests directly.
+
 
 - Added `createMerchantStore` for authenticated merchant onboarding. The backend assigns the creator the store `Owner` membership and controls approval status.
 - Added typed `getMyStores` capability discovery using the backend's current membership role and store status.
@@ -9,6 +22,14 @@
 # Changelog
 
 All notable changes to `mebabl_commerce` are documented here.
+
+## [1.2.3] - 2026-12-02
+
+### Fixed
+
+- Added the merchant-aware `checkout` operation using `POST /api/sdk/commerce/checkout`; legacy `createOrder()` remains available only for legacy products without a merchant store.
+- Added typed customer delivery-address listing and creation methods required before checkout.
+- Added checkout idempotency-key validation to prevent duplicate order creation during retries.
 
 ## [1.2.1] - 2026-12-02
 
