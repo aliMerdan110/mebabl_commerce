@@ -15,3 +15,6 @@ export 'src/mebabl_commerce_advanced_service.dart';
 export 'models/commerce_review_media_input.dart';
 export 'models/merchant_catalog_models.dart';
 export 'src/mebabl_commerce_merchant_service.dart';
+
+export 'models/commerce_verification_delivery_models.dart';
+export 'src/mebabl_commerce_verification_delivery_service.dart';

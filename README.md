@@ -1,12 +1,25 @@
 # Mebabl Commerce SDK for Flutter
 
-`mebabl_commerce` is the Flutter SDK for the Mebabl/Babilo Commerce API. Version `1.3.1` aligns the storefront, customer checkout, payments, shipping, reviews, returns, merchant operations, Marketplace and analytics calls with the Phase 18–27 backend API.
+`mebabl_commerce` is the Flutter SDK for the Mebabl/Babilo Commerce API. Version `1.4.0` adds merchant verification and independent delivery-driver onboarding on top of the Phase 18–27 contracts. Version `1.3.0` aligned the storefront, customer checkout, payments, shipping, reviews, returns, merchant operations, Marketplace and analytics calls with the Phase 18–27 backend API.
 
 - Package: `mebabl_commerce`
-- Version: `1.3.1`
+- Version: `1.4.0`
 - Dart SDK: `>=3.8.0 <4.0.0`
 - Core dependency: `mebabl_core: ^1.3.0`
 - License: see `LICENSE`
+
+## Merchant verification and independent delivery drivers (1.4.0)
+
+The SDK includes authenticated Application User methods for merchant verification submission/status, delivery-driver application/status/availability, store driver lookup, shipment assignment, assignment acceptance/rejection/cancellation, and active store assignment listing. Driver assignment uses the existing Commerce shipment lifecycle; it does not replace `ShippingCarriers` or create a second shipment model.
+
+Required private Storage paths (extend the Project's existing active Storage Security Rules; do not replace existing social rules):
+
+- `commerce/merchant-verification/**`
+- `commerce/driver-verification/**`
+- `commerce/delivery-proofs/**`
+
+The UI overlay supplied with this release selects image files only. Backend and SDK accept private PDF/JPEG/PNG/WebP evidence up to 10 MB. Use a document picker in clients that need PDF uploads. Driver availability and dispatch v1 are application-wide; regional/zone eligibility and automatic nearest-driver matching are not included.
+
 
 ## Authentication and trust boundaries
 
@@ -31,7 +44,7 @@ A User JWT does not automatically grant merchant permissions. The backend author
 The current backend registration contract creates an ordinary Application User and assigns the default application role `user`. It does **not** accept a `Buyer`, `Merchant`, or store-team role in the registration request. The app's Buyer/Merchant choice is therefore an onboarding path, not a client-selected security role.
 
 - **Buyer:** register the normal Application User and use customer capabilities such as cart, checkout, addresses and own orders.
-- **Merchant:** register the same normal Application User, then call `createMerchantStore(...)`. The backend makes that user the store owner (`Owner`) and chooses the store status (`Active` or `PendingApproval`) from the application's Marketplace settings.
+- **Merchant:** register the same normal Application User, submit a merchant verification request with private identity and business documents through `submitMerchantVerification(...)`, and wait for Developer Console approval. Only after the backend reports `Approved` should the app call `createMerchantStore(...)`. The backend independently enforces this gate and then makes that user the store owner (`Owner`); store status is still governed by Marketplace settings (`Active` or `PendingApproval`).
 - **Existing store member:** after sign-in, call `getMyStores()`. The returned memberships contain the actual store role and store status. Do not infer merchant access from a profile label or from the generic Application User JWT role.
 
 The backend's store-team roles are `Manager`, `Catalog`, `Inventory`, `Orders`, `Fulfillment`, `Courier` and `Staff`. These are assigned to an already-existing Application User by the store owner or an authorized manager; they are not account-registration choices. The current contract adds members by `UserId` and does not provide an invitation/acceptance workflow.
@@ -450,3 +463,34 @@ final merchantOrders = await commerce.getMerchantOrders(
 The SDK covers customer/merchant operations exposed by `SdkCommerce*Controller` endpoints. Developer-only operations such as Marketplace-wide settings, global listing moderation, commission governance and Developer Console analytics are intentionally excluded. They require Developer JWT and belong in the Console, not in a Flutter client.
 
 The following endpoints use `PATCH` in the backend while `MebablCore` intentionally exposes `PUT` rather than `PATCH`: store status and merchant promotion status. Apply the included backend compatibility patch, which adds `PUT` aliases to those same controller actions while retaining the existing `PATCH` routes. No command handler or database schema changes are needed.
+
+## Merchant verification and driver network (1.4.0)
+
+Before creating a store, submit a merchant verification request and attach private Storage file IDs. The backend validates the files, routes the request to the Developer Console moderation endpoints, and only permits `createMerchantStore` after the request is `Approved`. A selected “Merchant” registration path is never treated as verification.
+
+```dart
+final verificationId = await commerce.submitMerchantVerification(
+  businessType: 'Individual', // or Company
+  businessName: 'Babilo Store',
+  countryCode: 'IQ',
+  city: 'Najaf',
+  addressLine: '...',
+  contactName: '...',
+  contactEmail: 'owner@example.com',
+  contactPhone: '+964...',
+  documents: [
+    MerchantVerificationDocumentInput(
+      storedFileId: identityStoredFile.id,
+      documentType: 'Identity',
+    ),
+  ],
+);
+final status = await commerce.getMyMerchantVerification();
+// Call createMerchantStore only after status?.isApproved == true.
+```
+
+For companies, include `BusinessRegistration`. For drivers, submit `Identity`; cars and motorcycles also require `DriverLicense` and `VehicleRegistration`, a plate number, and a valid license expiry. Documents must first be uploaded as private Storage files by the current user.
+
+Approved drivers can set `Available`/`Offline`, view assignments, and accept or reject assignment offers. Merchants can list currently available drivers for a store and issue an assignment for a shipment. After acceptance, the existing shipment status and delivery-proof methods remain the source of truth.
+
+Storage security rules must allow authenticated uploads under the Project's active rule document for `commerce/merchant-verification/**` and `commerce/driver-verification/**` in the actual bucket. Keep verification documents private; do not broaden public read access.

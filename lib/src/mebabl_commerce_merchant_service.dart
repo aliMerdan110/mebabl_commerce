@@ -785,7 +785,7 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       queryParameters: {
         'page': page,
         'pageSize': pageSize,
-        'storeId': ?storeId,
+        if (storeId != null) 'storeId': storeId,
       },
       authMode: MebablAuthMode.user,
     );

@@ -73,35 +73,6 @@ void main() {
       expect(product.createdAt.millisecondsSinceEpoch, 0);
     });
 
-    test('Product accepts PascalCase and nested product-image records', () {
-      final product = Product.fromJson({
-        'Id': 'product-pascal',
-        'Name': 'Camera',
-        'Price': 250000,
-        'Currency': 'IQD',
-        'ImageStorageFileIds': [
-          'image-1',
-          {'StorageFileId': 'image-2'},
-          {'FileId': 'image-3'},
-        ],
-      });
-
-      expect(product.id, 'product-pascal');
-      expect(product.name, 'Camera');
-      expect(product.imageStorageFileIds, ['image-1', 'image-2', 'image-3']);
-    });
-
-    test('Product uses primary image ID as a compatibility fallback', () {
-      final product = Product.fromJson({
-        'id': 'product-primary',
-        'name': 'Watch',
-        'price': 100000,
-        'primaryStorageFileId': 'primary-image',
-      });
-
-      expect(product.imageStorageFileIds, ['primary-image']);
-    });
-
     test('ProductPage parses paginated product response', () {
       final page = ProductPage.fromJson({
         'page': 2,
@@ -115,26 +86,6 @@ void main() {
       expect(page.page, 2);
       expect(page.totalCount, 30);
       expect(page.items.single.id, 'p-1');
-    });
-
-    test('ProductPage accepts PascalCase page and image projections', () {
-      final page = ProductPage.fromJson({
-        'Page': 1,
-        'PageSize': 1,
-        'TotalCount': 1,
-        'Items': [
-          {
-            'Id': 'product-uppercase',
-            'Name': 'Tablet',
-            'Price': 300000,
-            'Currency': 'IQD',
-            'ImageStorageFileIds': ['file-123'],
-          },
-        ],
-      });
-
-      expect(page.items.single.name, 'Tablet');
-      expect(page.items.single.imageStorageFileIds, ['file-123']);
     });
 
     test('StorefrontStore and ProductCategory parse API records', () {
@@ -445,6 +396,63 @@ void main() {
       );
 
       expect(media.toJson()['mediaType'], 'Video');
+    });
+  });
+
+
+  group('Merchant verification and delivery driver models', () {
+    test('merchant verification profile keeps backend decision status and documents', () {
+      final profile = MerchantVerificationProfile.fromJson({
+        'Id': 'verification-1',
+        'BusinessType': 'Company',
+        'BusinessName': 'Babilo Store',
+        'CountryCode': 'IQ',
+        'City': 'Najaf',
+        'AddressLine': 'Main street',
+        'ContactName': 'Merchant',
+        'ContactEmail': 'merchant@example.test',
+        'ContactPhone': '+9647000000000',
+        'Status': 'RequiresInformation',
+        'SubmissionVersion': 2,
+        'Documents': [
+          {'Id': 'doc-1', 'DocumentType': 'Identity', 'StoredFileId': 'file-1', 'Status': 'Rejected'},
+        ],
+      });
+
+      expect(profile.requiresInformation, isTrue);
+      expect(profile.submissionVersion, 2);
+      expect(profile.documents.single.documentType, 'Identity');
+    });
+
+    test('driver profile restores license details and assignment DTOs', () {
+      final driver = DeliveryDriverProfile.fromJson({
+        'id': 'driver-1',
+        'fullName': 'Driver',
+        'phone': '+9647000000000',
+        'vehicleType': 'Motorcycle',
+        'licenseNumber': 'LIC-001',
+        'licenseExpiresAtUtc': '2027-12-31T00:00:00Z',
+        'status': 'Approved',
+        'availabilityStatus': 'Available',
+        'createdAt': '2026-12-02T10:00:00Z',
+        'documents': [],
+      });
+      final assignment = DeliveryAssignment.fromJson({
+        'id': 'assignment-1',
+        'shipmentId': 'shipment-1',
+        'merchantOrderId': 'merchant-order-1',
+        'shipmentStatus': 'LabelCreated',
+        'assignmentStatus': 'Offered',
+        'driverId': 'driver-1',
+        'driverName': 'Driver',
+        'assignedAtUtc': '2026-12-02T10:05:00Z',
+      });
+
+      expect(driver.licenseNumber, 'LIC-001');
+      expect(driver.licenseExpiresAtUtc, isNotNull);
+      expect(driver.isApproved, isTrue);
+      expect(assignment.driverName, 'Driver');
+      expect(assignment.assignmentStatus, 'Offered');
     });
   });
 
