@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 
 import 'package:mebabl_core/mebabl_core.dart';
 
@@ -6,7 +9,7 @@ import 'package:mebabl_commerce/models/commerce_advanced_models.dart';
 import 'package:mebabl_commerce/models/commerce_review_media_input.dart';
 import 'package:mebabl_commerce/src/mebabl_commerce_service.dart';
 
-/// Backward-compatible SDK surface for the commerce API added in phases 18–27.
+/// Typed SDK operations for payments, returns, shipping, finance and reviews.
 ///
 /// Customer-facing calls use the signed-in Application User JWT. Store
 /// operations still pass through backend membership/permission checks. The
@@ -85,16 +88,14 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
   // Payment lifecycle, refunds, returns, exchanges and settlements
   // ---------------------------------------------------------------------------
 
-  Future<List<String>> getPaymentProviders() async {
+  Future<List<CommercePaymentProvider>> getPaymentProviders() async {
     final response = await core.http.get(
       '$_commerce/payment-providers',
       authMode: MebablAuthMode.user,
     );
-    final raw = response.data;
-    if (raw is! List) {
-      throw const FormatException('Payment provider response must be an array.');
-    }
-    return raw.map((item) => item.toString()).toList(growable: false);
+    return commerceJsonList(response.data, label: 'Payment providers')
+        .map(CommercePaymentProvider.fromJson)
+        .toList(growable: false);
   }
 
   Future<CommercePaymentSession> createPaymentSession({
@@ -321,17 +322,52 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     );
   }
 
+  /// Records the physical receipt of every line in an approved return.
+  /// Each line must be represented exactly once and received quantity must
+  /// match the quantity approved by the backend.
   Future<void> markReturnReceived({
     required String returnId,
+    required List<CommerceReturnReceiptItemInput> items,
     String? merchantNotes,
   }) async {
     _requireCommerceId(returnId, 'returnId');
+    if (items.isEmpty || items.length > 50) {
+      throw ArgumentError('A return receipt must contain 1–50 lines.');
+    }
+    if ((merchantNotes?.length ?? 0) > 1000) {
+      throw ArgumentError.value(merchantNotes, 'merchantNotes');
+    }
+    final ids = <String>{};
+    for (final item in items) {
+      _requireCommerceId(item.returnItemId, 'items.returnItemId');
+      if (!ids.add(item.returnItemId.trim())) {
+        throw ArgumentError('A return receipt cannot repeat a return item.');
+      }
+      if (item.receivedQuantity <= 0) {
+        throw ArgumentError.value(item.receivedQuantity, 'items.receivedQuantity');
+      }
+      _requireText(item.receivedCondition, 'items.receivedCondition', maxLength: 40);
+    }
     await core.http.put(
       '$_commerce/returns/${Uri.encodeComponent(returnId)}/received',
       data: {
+        'items': items.map((item) => item.toJson()).toList(growable: false),
         if (merchantNotes != null && merchantNotes.trim().isNotEmpty)
           'merchantNotes': merchantNotes.trim(),
       },
+      authMode: MebablAuthMode.user,
+    );
+  }
+
+  /// Resolves one received, quarantined return line after inspection.
+  Future<void> resolveReturnQuarantine({
+    required String returnItemId,
+    required ReturnInventoryResolution resolution,
+  }) async {
+    _requireCommerceId(returnItemId, 'returnItemId');
+    await core.http.post(
+      '$_commerce/return-items/${Uri.encodeComponent(returnItemId)}/resolve-quarantine',
+      data: {'resolution': resolution.wireValue},
       authMode: MebablAuthMode.user,
     );
   }
@@ -867,6 +903,22 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     return '$base$_finance/invoices/${Uri.encodeComponent(invoiceId)}/pdf';
   }
 
+  /// Downloads an authenticated invoice PDF using the shared Core HTTP client.
+  /// The response is returned as bytes; no public or anonymous URL is created.
+  Future<Uint8List> downloadInvoicePdf(String invoiceId) async {
+    _requireCommerceId(invoiceId, 'invoiceId');
+    final response = await core.http.get<List<int>>(
+      '$_finance/invoices/${Uri.encodeComponent(invoiceId)}/pdf',
+      responseType: ResponseType.bytes,
+      authMode: MebablAuthMode.user,
+    );
+    final bytes = response.data;
+    if (bytes == null || bytes.isEmpty) {
+      throw const FormatException('The invoice PDF response was empty.');
+    }
+    return Uint8List.fromList(bytes);
+  }
+
   Future<String> createCreditNote({
     required String refundId,
     required String reason,
@@ -890,24 +942,19 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     required int rating,
     String? title,
     String? body,
-    List<CommerceJson>? media,
     List<CommerceReviewMediaInput>? mediaInputs,
   }) async {
     _requireCommerceId(orderItemId, 'orderItemId');
     if (rating < 1 || rating > 5) throw ArgumentError.value(rating, 'rating');
-    if (media != null && mediaInputs != null) {
-      throw ArgumentError('Use either media or mediaInputs, not both.');
-    }
-    final normalizedMedia = mediaInputs?.map((item) => item.toJson()).toList() ?? media;
+    final normalizedMedia = mediaInputs?.map((item) => item.toJson()).toList();
     if ((title?.length ?? 0) > 180 || (body?.length ?? 0) > 5000 ||
         (normalizedMedia?.length ?? 0) > 8) {
       throw ArgumentError('Review title, body or media list exceeds its limit.');
     }
-    for (final item in normalizedMedia ?? const <CommerceJson>[]) {
-      _requireCommerceId(item['storedFileId']?.toString() ?? '', 'media.storedFileId');
-      final mediaType = item['mediaType']?.toString();
-      if (mediaType != 'Image' && mediaType != 'Video') {
-        throw ArgumentError.value(mediaType, 'media.mediaType', 'Media type must be Image or Video.');
+    for (final item in mediaInputs ?? const <CommerceReviewMediaInput>[]) {
+      _requireCommerceId(item.storedFileId, 'media.storedFileId');
+      if (item.mediaType != 'Image' && item.mediaType != 'Video') {
+        throw ArgumentError.value(item.mediaType, 'media.mediaType', 'Media type must be Image or Video.');
       }
     }
     final response = await core.http.post(
@@ -1207,10 +1254,13 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     required String sourceWarehouseId,
     required String destinationWarehouseId,
     required List<CommerceJson> items,
+    required String idempotencyKey,
     String? notes,
   }) async {
+    _requireCommerceId(storeId, 'storeId');
     _requireCommerceId(sourceWarehouseId, 'sourceWarehouseId');
     _requireCommerceId(destinationWarehouseId, 'destinationWarehouseId');
+    _requireText(idempotencyKey, 'idempotencyKey', maxLength: 200);
     if (sourceWarehouseId == destinationWarehouseId) {
       throw ArgumentError('Source and destination warehouses must be different.');
     }
@@ -1234,6 +1284,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
         'sourceWarehouseId': sourceWarehouseId,
         'destinationWarehouseId': destinationWarehouseId,
         'items': items,
+        'idempotencyKey': idempotencyKey.trim(),
         if (notes != null) 'notes': notes,
       },
       authMode: MebablAuthMode.user,

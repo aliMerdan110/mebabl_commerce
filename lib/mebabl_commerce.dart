@@ -7,7 +7,7 @@ export 'models/product.dart';
 export 'models/merchant_store_membership.dart';
 export 'models/product_category.dart';
 export 'models/product_page.dart';
-export 'models/purchase.dart';
+export 'models/product_media.dart';
 export 'models/storefront_store.dart';
 export 'src/mebabl_commerce_service.dart';
 export 'models/commerce_advanced_models.dart';

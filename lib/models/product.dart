@@ -1,3 +1,5 @@
+import 'product_media.dart';
+
 class Product {
   final String id;
   final String name;
@@ -15,12 +17,27 @@ class Product {
   final int stockQuantity;
   final bool trackInventory;
   final int? weightGrams;
-  final List<String> imageStorageFileIds;
+  final String? primaryMediaAssetId;
+  final List<ProductImage> images;
   final bool hasVariants;
   final int variantCount;
   final bool isActive;
   final DateTime createdAt;
   final DateTime? updatedAt;
+
+  ProductImage? get primaryImage {
+    if (images.isEmpty) return null;
+    final primaryId = primaryMediaAssetId;
+    if (primaryId != null) {
+      for (final image in images) {
+        if (image.mediaAssetId == primaryId) return image;
+      }
+    }
+    for (final image in images) {
+      if (image.productVariantId == null) return image;
+    }
+    return images.first;
+  }
 
   const Product({
     required this.id,
@@ -39,7 +56,8 @@ class Product {
     this.stockQuantity = 0,
     this.trackInventory = true,
     this.weightGrams,
-    this.imageStorageFileIds = const [],
+    this.primaryMediaAssetId,
+    this.images = const [],
     this.hasVariants = false,
     this.variantCount = 0,
     this.isActive = true,
@@ -48,20 +66,16 @@ class Product {
   });
 
   factory Product.fromJson(Map<String, dynamic> json) {
-    final rawImages = json['imageStorageFileIds'] ??
-        json['imageIds'] ??
-        json['images'];
-    final imageIds = rawImages is List
+    final rawImages = json['images'] ?? json['Images'];
+    final parsedImages = rawImages is List
         ? rawImages
-            .map((value) {
-              if (value is Map) {
-                return (value['storageFileId'] ?? value['id'] ?? '').toString();
-              }
-              return value.toString();
-            })
-            .where((value) => value.isNotEmpty)
+            .whereType<Map>()
+            .map((value) => ProductImage.fromJson(
+                  value.map((key, item) => MapEntry(key.toString(), item)),
+                ))
+            .where((image) => image.mediaAssetId.isNotEmpty)
             .toList(growable: false)
-        : const <String>[];
+        : const <ProductImage>[];
 
     return Product(
       id: _string(json['id'] ?? json['productId']),
@@ -80,7 +94,10 @@ class Product {
       stockQuantity: _number(json['stockQuantity']).toInt(),
       trackInventory: json['trackInventory'] as bool? ?? true,
       weightGrams: _nullableNumber(json['weightGrams'])?.toInt(),
-      imageStorageFileIds: imageIds,
+      primaryMediaAssetId: _nullableString(
+        json['primaryMediaAssetId'] ?? json['PrimaryMediaAssetId'],
+      ),
+      images: parsedImages,
       hasVariants: json['hasVariants'] as bool? ?? false,
       variantCount: _number(json['variantCount']).toInt(),
       isActive: json['isActive'] as bool? ?? true,

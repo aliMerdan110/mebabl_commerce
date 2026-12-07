@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:mebabl_core/mebabl_core.dart';
 
 import 'package:mebabl_commerce/models/cart.dart';
@@ -7,7 +9,7 @@ import 'package:mebabl_commerce/models/product.dart';
 import 'package:mebabl_commerce/models/product_category.dart';
 import 'package:mebabl_commerce/models/product_page.dart';
 import 'package:mebabl_commerce/models/merchant_store_membership.dart';
-import 'package:mebabl_commerce/models/purchase.dart';
+import 'package:mebabl_commerce/models/product_media.dart';
 import 'package:mebabl_commerce/models/storefront_store.dart';
 
 /// Commerce client for the Mebabl/Babilo SDK.
@@ -193,17 +195,82 @@ class MebablCommerceService {
         .toList(growable: false);
   }
 
-  /// Builds the public product-image route from the API's documented DTO IDs.
-  /// The binary content endpoint remains protected by product/store checks.
+  /// Builds the anonymous, server-rendered Media V1 product-image URL.
+  ///
+  /// The storefront content endpoint only exposes image renditions linked to
+  /// an active, published product. Supported variants are Thumbnail, Preview,
+  /// ImageSmall, ImageMedium and ImageLarge.
   String getProductImageUrl({
     required String productId,
-    required String storageFileId,
+    required String mediaAssetId,
+    String variant = 'ImageMedium',
   }) {
     _validateId(productId, 'productId');
-    _validateId(storageFileId, 'storageFileId');
+    _validateId(mediaAssetId, 'mediaAssetId');
+    if (!const {
+      'Thumbnail', 'Preview', 'ImageSmall', 'ImageMedium', 'ImageLarge',
+    }.contains(variant)) {
+      throw ArgumentError.value(variant, 'variant');
+    }
     final base = core.config.baseUrl.replaceFirst(RegExp(r'/+$'), '');
     return '$base$_catalogPath/products/${Uri.encodeComponent(productId)}'
-        '/images/${Uri.encodeComponent(storageFileId)}/content';
+        '/images/${Uri.encodeComponent(mediaAssetId)}/content?variant=${Uri.encodeQueryComponent(variant)}';
+  }
+
+  /// Resolves the relative Media V1 URLs returned on ProductImage DTOs.
+  String resolveCommerceMediaUrl(String pathOrUrl) {
+    final value = pathOrUrl.trim();
+    if (value.isEmpty) throw ArgumentError.value(pathOrUrl, 'pathOrUrl');
+    final uri = Uri.tryParse(value);
+    if (uri != null && uri.hasScheme) return value;
+    final base = core.config.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+    return '$base/${value.replaceFirst(RegExp(r'^/+'), '')}';
+  }
+
+  /// Retrieves authenticated processing details for an uploaded Media V1 asset.
+  Future<MediaAssetDetails> getMediaAssetDetails(String mediaAssetId) async {
+    _validateId(mediaAssetId, 'mediaAssetId');
+    final response = await core.http.get(
+      '/api/sdk/media/${Uri.encodeComponent(mediaAssetId)}',
+      authMode: MebablAuthMode.user,
+    );
+    return MediaAssetDetails.fromJson(_asMap(response.data));
+  }
+
+  /// Waits for Media V1 processing and returns only a Ready asset.
+  /// Failed processing and timeout conditions are surfaced as typed exceptions.
+  Future<MediaAssetDetails> waitForMediaAssetReady({
+    required String mediaAssetId,
+    Duration timeout = const Duration(seconds: 30),
+    Duration pollInterval = const Duration(seconds: 1),
+  }) async {
+    _validateId(mediaAssetId, 'mediaAssetId');
+    if (timeout <= Duration.zero || pollInterval <= Duration.zero) {
+      throw ArgumentError('Media wait timeout and poll interval must be positive.');
+    }
+
+    final stopwatch = Stopwatch()..start();
+    while (true) {
+      final details = await getMediaAssetDetails(mediaAssetId);
+      if (details.hasFailed) {
+        throw StateError(
+          'Media processing failed (${details.failureCode ?? 'unknown'}): '
+          '${details.failureMessage ?? 'No failure details were returned.'}',
+        );
+      }
+      if (details.isReady) return details;
+
+      final remaining = timeout - stopwatch.elapsed;
+      if (remaining <= Duration.zero) {
+        throw TimeoutException(
+          'Media asset $mediaAssetId did not become Ready.',
+          timeout,
+        );
+      }
+      await Future<void>.delayed(
+        remaining < pollInterval ? remaining : pollInterval,
+      );
+    }
   }
 
   Future<Cart> getCart() async {
@@ -373,26 +440,6 @@ class MebablCommerceService {
     return getCart();
   }
 
-  /// Creates a legacy order for products outside merchant stores.
-  ///
-  /// Marketplace products with a `MerchantStoreId` must use [checkout] so the
-  /// backend creates the parent order and a separate fulfillment order per store.
-  @Deprecated('Use checkout() for merchant-store products.')
-  Future<Order> createOrder() async {
-    final response = await core.http.post(
-      '$_commercePath/orders',
-      authMode: MebablAuthMode.user,
-    );
-    final payload = _asMap(response.data);
-    final orderId = (payload['id'] ?? payload['orderId'])?.toString();
-    if (orderId == null || orderId.trim().isEmpty) {
-      throw const FormatException(
-        'The create-order response did not contain an order ID.',
-      );
-    }
-    return getOrder(orderId);
-  }
-
   Future<List<Order>> getOrders({int page = 1, int pageSize = 20}) async {
     _validatePage(page, pageSize);
     final response = await core.http.get(
@@ -414,23 +461,6 @@ class MebablCommerceService {
     return Order.fromJson(_asMap(response.data));
   }
 
-  /// Kept for source compatibility with SDK 1.0.0.
-  ///
-  /// Compatibility stub retained for applications compiled against 1.0.x.
-  ///
-  /// The current payment API requires an explicit provider and idempotency key.
-  /// Use `createPaymentSession` from `MebablCommerceAdvancedService` instead.
-  @Deprecated(
-    'Use createPaymentSession(orderId, provider, idempotencyKey). '
-    'Creating an order is not payment authorization or capture.',
-  )
-  Future<Purchase> purchase(String orderId) async {
-    _validateId(orderId, 'orderId');
-    throw UnsupportedError(
-      'Payment initiation is not exposed by the current Commerce API contract.',
-    );
-  }
-
   static Map<String, dynamic> _asMap(Object? value) {
     if (value is Map<String, dynamic>) return value;
     if (value is Map) {
@@ -446,8 +476,6 @@ class MebablCommerceService {
           .map((item) => item.map((key, val) => MapEntry(key.toString(), val)))
           .toList(growable: false);
     }
-    // The legacy products endpoint returned a raw array. Accept that shape for
-    // forward/backward compatibility, but all catalog reads use ProductPage.
     throw const FormatException('The Commerce API returned an invalid list.');
   }
 

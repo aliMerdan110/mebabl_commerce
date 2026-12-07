@@ -59,7 +59,26 @@ void main() {
         'stockQuantity': 10,
         'trackInventory': true,
         'weightGrams': 180,
-        'imageStorageFileIds': ['image-1', 'image-2'],
+        'primaryMediaAssetId': 'media-1',
+        'images': [
+          {
+            'id': 'link-1',
+            'productId': 'product-1',
+            'mediaAssetId': 'media-1',
+            'sortOrder': 0,
+            'thumbnailUrl': '/images/media-1?variant=Thumbnail',
+            'contentUrl': '/images/media-1?variant=ImageMedium',
+            'largeUrl': '/images/media-1?variant=ImageLarge',
+            'width': 1200,
+            'height': 1200,
+          },
+          {
+            'id': 'link-2',
+            'productId': 'product-1',
+            'mediaAssetId': 'media-2',
+            'sortOrder': 1,
+          },
+        ],
         'hasVariants': true,
         'variantCount': 3,
         'priceRangeMax': 1600,
@@ -69,7 +88,9 @@ void main() {
       expect(product.storeName, 'Babilo Store');
       expect(product.price, 1250.5);
       expect(product.hasVariants, isTrue);
-      expect(product.imageStorageFileIds, ['image-1', 'image-2']);
+      expect(product.images.map((image) => image.mediaAssetId), ['media-1', 'media-2']);
+      expect(product.primaryImage?.mediaAssetId, 'media-1');
+      expect(product.images.first.width, 1200);
       expect(product.createdAt.millisecondsSinceEpoch, 0);
     });
 
@@ -107,6 +128,97 @@ void main() {
 
       expect(store.defaultShippingFee, 500);
       expect(category.name, 'Electronics');
+    });
+  });
+
+
+  group('Commerce Media V1 models', () {
+    test('parses product image links and renditions', () {
+      final image = ProductImage.fromJson({
+        'Id': 'image-link-1',
+        'ProductId': 'product-1',
+        'MediaAssetId': 'media-1',
+        'SortOrder': 3,
+        'ProductVariantId': 'variant-1',
+        'AltText': 'Blue phone',
+        'Width': 1280,
+        'Height': 1280,
+        'ThumbnailUrl': '/image?variant=Thumbnail',
+        'ContentUrl': '/image?variant=ImageMedium',
+        'LargeUrl': '/image?variant=ImageLarge',
+      });
+
+      expect(image.mediaAssetId, 'media-1');
+      expect(image.productVariantId, 'variant-1');
+      expect(image.sortOrder, 3);
+      expect(image.contentUrl, '/image?variant=ImageMedium');
+    });
+
+    test('parses uploaded image response and Media V1 readiness', () {
+      final upload = ProductImageUploadResult.fromJson({
+        'mediaAssetId': 'media-1',
+        'status': 'Processing',
+        'visibility': 'Private',
+        'maximumSizeBytes': 20971520,
+        'mediaDetailsUrl': '/api/sdk/media/media-1',
+        'nextStep': 'Wait for Ready',
+      });
+      expect(upload.isReady, isFalse);
+      expect(upload.maximumSizeBytes, 20971520);
+
+      final media = MediaAssetDetails.fromJson({
+        'id': 'media-1',
+        'kind': 'Image',
+        'visibility': 'Private',
+        'status': 'Ready',
+        'originalFileName': 'phone.webp',
+        'originalContentType': 'image/webp',
+        'originalSizeBytes': 1024,
+        'createdAt': '2026-12-07T10:00:00Z',
+        'originalContentUrl': '/api/sdk/media/media-1/content',
+        'variants': [
+          {
+            'kind': 'ImageMedium',
+            'contentType': 'image/jpeg',
+            'extension': 'jpg',
+            'sizeBytes': 800,
+            'width': 800,
+            'height': 800,
+            'contentUrl': '/api/sdk/media/media-1/variants/ImageMedium/content',
+          },
+        ],
+      });
+      expect(media.isReady, isTrue);
+      expect(media.variants.single.kind, 'ImageMedium');
+    });
+  });
+
+  group('Commerce payment and return contracts', () {
+    test('parses payment provider discovery records', () {
+      final provider = CommercePaymentProvider.fromJson({
+        'providerCode': 'ExamplePay',
+        'displayName': 'Example Pay',
+        'isSandbox': true,
+      });
+      expect(provider.providerCode, 'ExamplePay');
+      expect(provider.isSandbox, isTrue);
+    });
+
+    test('serializes the exact return inventory disposition contract', () {
+      const receipt = CommerceReturnReceiptItemInput(
+        returnItemId: 'return-item-1',
+        receivedQuantity: 2,
+        receivedCondition: 'Opened box',
+        inventoryDisposition: ReturnInventoryDisposition.quarantine,
+      );
+      expect(receipt.toJson(), {
+        'returnItemId': 'return-item-1',
+        'receivedQuantity': 2,
+        'receivedCondition': 'Opened box',
+        'inventoryDisposition': 'Quarantine',
+      });
+      expect(ReturnInventoryResolution.restock.wireValue, 'Restock');
+      expect(ReturnInventoryResolution.discard.wireValue, 'Discard');
     });
   });
 
@@ -166,19 +278,6 @@ void main() {
       expect(order.status, 'Pending');
     });
 
-    test('Purchase legacy model remains parseable', () {
-      final purchase = Purchase.fromJson({
-        'id': 'purchase-1',
-        'orderId': 'order-1',
-        'amount': 2000,
-        'currency': 'IQD',
-        'status': 'Completed',
-        'createdAt': '2026-09-19T10:00:00Z',
-      });
-
-      expect(purchase.orderId, 'order-1');
-      expect(purchase.status, 'Completed');
-    });
   });
 
 
@@ -216,7 +315,16 @@ void main() {
                 'value': '128 GB',
               },
             ],
-            'imageStorageFileIds': ['file-1'],
+            'images': [
+              {
+                'id': 'variant-image-1',
+                'productId': 'product-1',
+                'mediaAssetId': 'media-variant-1',
+                'productVariantId': 'variant-1',
+                'sortOrder': 1,
+                'thumbnailUrl': '/api/sdk/commerce/catalog/products/product-1/images/media-variant-1/content?variant=Thumbnail',
+              },
+            ],
           },
         ],
       });
@@ -224,6 +332,7 @@ void main() {
       expect(catalog.options.single.values.single.value, '128 GB');
       expect(catalog.variants.single.availableQuantity, 7);
       expect(catalog.variants.single.options.single.optionName, 'Storage');
+      expect(catalog.variants.single.primaryImage?.mediaAssetId, 'media-variant-1');
     });
 
     test('Storefront promotion and product video DTOs parse backend fields', () {
@@ -316,6 +425,15 @@ void main() {
         'hasVariants': true,
         'variantCount': 2,
         'variantStockQuantity': 7,
+        'primaryMediaAssetId': 'merchant-media-1',
+        'images': [
+          {
+            'id': 'merchant-image-1',
+            'productId': 'product-1',
+            'mediaAssetId': 'merchant-media-1',
+            'sortOrder': 0,
+          },
+        ],
       });
       final pascal = MerchantStoreProduct.fromJson({
         'Id': 'product-2',
@@ -330,6 +448,7 @@ void main() {
       expect(camel.name, 'Phone');
       expect(camel.hasVariants, isTrue);
       expect(camel.variantStockQuantity, 7);
+      expect(camel.primaryImage?.mediaAssetId, 'merchant-media-1');
       expect(pascal.id, 'product-2');
       expect(pascal.trackInventory, isFalse);
       expect(pascal.isActive, isFalse);
@@ -453,6 +572,27 @@ void main() {
       expect(driver.isApproved, isTrue);
       expect(assignment.driverName, 'Driver');
       expect(assignment.assignmentStatus, 'Offered');
+    });
+  });
+
+
+  group('Inventory ledger model', () {
+    test('parses warehouse, reservation, idempotency and quarantine movement fields', () {
+      final movement = MerchantInventoryMovement.fromJson({
+        'id': 'movement-1',
+        'quantityChange': -2,
+        'balanceAfter': 8,
+        'reason': 'Sale',
+        'createdAt': '2026-12-07T10:00:00Z',
+        'warehouseId': 'warehouse-1',
+        'reservedQuantityChange': -2,
+        'idempotencyKey': 'checkout-line-1',
+        'quarantinedQuantityChange': 1,
+      });
+      expect(movement.warehouseId, 'warehouse-1');
+      expect(movement.reservedQuantityChange, -2);
+      expect(movement.idempotencyKey, 'checkout-line-1');
+      expect(movement.quarantinedQuantityChange, 1);
     });
   });
 

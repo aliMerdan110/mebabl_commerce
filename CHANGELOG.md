@@ -1,13 +1,31 @@
-## 1.4.0
-
-- Added merchant verification application submission and status lookup.
-- Added independent delivery-driver application, availability, assignment offers and responses.
-- Added typed verification and driver models.
-- Store creation remains backend-gated and requires an approved merchant verification.
-
 # Changelog
 
-## 1.3.0
+## [2.0.0] - 2026-12-07
+
+### Changed
+
+- Aligned product image models and merchant image management with Media V1: MIME-aware multipart upload, MediaAsset readiness polling, `MediaAssetId`, `SortOrder`, alt text and generated image renditions.
+- Updated product and variant gallery models from legacy Storage file IDs to typed `ProductImage` records.
+- Corrected store-status and promotion-status calls to use the backend `PATCH` routes.
+- Made product/variant inventory adjustments and warehouse transfers require idempotency keys.
+- Updated inventory movement parsing with warehouse, reserved, idempotency and quarantine ledger fields.
+- Updated payment provider discovery to parse provider records returned by the backend.
+- Updated return receipt to submit every received return line and its disposition; added quarantine resolution.
+- Removed the unsupported legacy `createOrder()` and `purchase()` calls; use merchant-aware `checkout()` and explicit payment sessions.
+- Removed the deprecated courier `assignedCourierUserId` SDK parameter; use Project Account identity via `assignedCourierAccountId`.
+- Added authenticated invoice PDF byte downloads through the shared Core HTTP client.
+- Added Media V1 readiness polling and updated backend contract documentation to Phases 1–41.
+
+### Dependencies
+
+- Requires `mebabl_core: ^1.3.0` and `dio: ^5.11.1`. Multipart uploads use the shared `MebablCore` HTTP client.
+
+### Migration
+
+- No backend database migration is introduced by this SDK release. It targets the already-applied backend Phases 38–41.
+
+
+## [1.3.0]
 
 - Added SDK-first merchant store profile and membership operations.
 - Added typed merchant product/category models and product CRUD methods.
@@ -25,10 +43,6 @@
 - Added the `MerchantStoreMembership` model, including role, status, currency and shipping summary fields.
 - Documented the backend boundary: user registration assigns the default `user` role; Buyer/Merchant are onboarding journeys, while store team roles are assigned to existing users inside a store.
 - Added model tests for camelCase/PascalCase membership responses and approval-state parsing.
-
-# Changelog
-
-All notable changes to `mebabl_commerce` are documented here.
 
 ## [1.2.3] - 2026-12-02
 

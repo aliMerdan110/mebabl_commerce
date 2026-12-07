@@ -1,3 +1,5 @@
+import 'product_media.dart';
+
 /// Typed storefront extensions and lightweight finance/shipping records.
 ///
 /// The complex administrative aggregates intentionally retain their original
@@ -152,7 +154,14 @@ class ProductVariant {
   final int? weightGrams;
   final bool isActive;
   final List<VariantOptionSelection> options;
-  final List<String> imageStorageFileIds;
+  final List<ProductImage> images;
+
+  ProductImage? get primaryImage {
+    if (images.isEmpty) return null;
+    final ordered = [...images]
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    return ordered.first;
+  }
 
   const ProductVariant({
     required this.id,
@@ -166,12 +175,12 @@ class ProductVariant {
     this.weightGrams,
     required this.isActive,
     required this.options,
-    required this.imageStorageFileIds,
+    required this.images,
   });
 
   factory ProductVariant.fromJson(CommerceJson json) {
-    final rawOptions = json['options'];
-    final rawImages = json['imageStorageFileIds'];
+    final rawOptions = json['options'] ?? json['Options'];
+    final rawImages = json['images'] ?? json['Images'];
     return ProductVariant(
       id: _readString(json, 'id'),
       sku: _readString(json, 'sku'),
@@ -191,8 +200,10 @@ class ProductVariant {
                 item.map((key, value) => MapEntry(key.toString(), value)),
               )).toList(growable: false)
           : const [],
-      imageStorageFileIds: rawImages is List
-          ? rawImages.map((item) => item.toString()).toList(growable: false)
+      images: rawImages is List
+          ? rawImages.whereType<Map>().map((item) => ProductImage.fromJson(
+                item.map((key, value) => MapEntry(key.toString(), value)),
+              )).toList(growable: false)
           : const [],
     );
   }
@@ -322,6 +333,64 @@ class StorefrontProductVideo {
         contentUrl: _readString(json, 'contentUrl'),
         posterUrl: _readString(json, 'posterUrl'),
       );
+}
+
+class CommercePaymentProvider {
+  const CommercePaymentProvider({
+    required this.providerCode,
+    required this.displayName,
+    required this.isSandbox,
+  });
+
+  final String providerCode;
+  final String displayName;
+  final bool isSandbox;
+
+  factory CommercePaymentProvider.fromJson(CommerceJson json) =>
+      CommercePaymentProvider(
+        providerCode: _readString(json, 'providerCode'),
+        displayName: _readString(json, 'displayName'),
+        isSandbox: _readBool(json, 'isSandbox'),
+      );
+}
+
+enum ReturnInventoryDisposition {
+  notTracked('NotTracked'),
+  restock('Restock'),
+  quarantine('Quarantine'),
+  discard('Discard');
+
+  const ReturnInventoryDisposition(this.wireValue);
+  final String wireValue;
+}
+
+enum ReturnInventoryResolution {
+  restock('Restock'),
+  discard('Discard');
+
+  const ReturnInventoryResolution(this.wireValue);
+  final String wireValue;
+}
+
+class CommerceReturnReceiptItemInput {
+  const CommerceReturnReceiptItemInput({
+    required this.returnItemId,
+    required this.receivedQuantity,
+    required this.receivedCondition,
+    required this.inventoryDisposition,
+  });
+
+  final String returnItemId;
+  final int receivedQuantity;
+  final String receivedCondition;
+  final ReturnInventoryDisposition inventoryDisposition;
+
+  CommerceJson toJson() => {
+        'returnItemId': returnItemId,
+        'receivedQuantity': receivedQuantity,
+        'receivedCondition': receivedCondition.trim(),
+        'inventoryDisposition': inventoryDisposition.wireValue,
+      };
 }
 
 class CommercePaymentSession {

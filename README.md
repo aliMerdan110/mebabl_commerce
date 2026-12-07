@@ -1,11 +1,12 @@
 # Mebabl Commerce SDK for Flutter
 
-`mebabl_commerce` is the Flutter SDK for the Mebabl/Babilo Commerce API. Version `1.4.0` adds merchant verification and independent delivery-driver onboarding on top of the Phase 18–27 contracts. Version `1.3.0` aligned the storefront, customer checkout, payments, shipping, reviews, returns, merchant operations, Marketplace and analytics calls with the Phase 18–27 backend API.
+`mebabl_commerce` is the Flutter SDK for the Babilo Commerce API. Version `2.0.0` aligns product galleries with Media V1, inventory operations with the idempotent warehouse ledger, and return receipt with inventory disposition. It targets the commercial backend contract after Phases 1–41.
 
 - Package: `mebabl_commerce`
-- Version: `1.4.0`
+- Version: `2.0.0`
 - Dart SDK: `>=3.8.0 <4.0.0`
 - Core dependency: `mebabl_core: ^1.3.0`
+- Multipart transport: `dio: ^5.11.1` (uses the shared `MebablCore` HTTP client)
 - License: see `LICENSE`
 
 ## Merchant verification and independent delivery drivers (1.4.0)
@@ -47,20 +48,20 @@ The current backend registration contract creates an ordinary Application User a
 - **Merchant:** register the same normal Application User, submit a merchant verification request with private identity and business documents through `submitMerchantVerification(...)`, and wait for Developer Console approval. Only after the backend reports `Approved` should the app call `createMerchantStore(...)`. The backend independently enforces this gate and then makes that user the store owner (`Owner`); store status is still governed by Marketplace settings (`Active` or `PendingApproval`).
 - **Existing store member:** after sign-in, call `getMyStores()`. The returned memberships contain the actual store role and store status. Do not infer merchant access from a profile label or from the generic Application User JWT role.
 
-The backend's store-team roles are `Manager`, `Catalog`, `Inventory`, `Orders`, `Fulfillment`, `Courier` and `Staff`. These are assigned to an already-existing Application User by the store owner or an authorized manager; they are not account-registration choices. The current contract adds members by `UserId` and does not provide an invitation/acceptance workflow.
+The backend's store-team roles are `Manager`, `Catalog`, `Inventory`, `Orders`, `Fulfillment`, `Courier` and `Staff`. These are assigned to an already-existing Application User by the store owner or an authorized manager; they are not account-registration choices. The SDK accepts a Project `accountId` for membership. The current backend request DTO retains `UserId` as its wire property name, but resolves that value against `Accounts.Id`; no Application-user projection is exposed by the SDK.
 
 The app should use the returned membership role/status only for presentation and workspace selection. Every sensitive action must still be sent to the backend, which remains the authority for store ownership, status and effective permissions.
 
-## Backend compatibility contract (Phases 18–27)
+## Backend contract (Phases 1–41)
 
 The SDK routes and request shapes are aligned with the current `SdkCommerce*Controller` contracts:
 
 - Storefront reads use the Application token (`ApplicationCatalogRead`); reviews, cart, checkout, shipping setup, merchant actions, taxes, invoices, refunds and delivery proof use the Application User token.
 - Marketplace search uses the Application token; listing submission and customer disputes use the User token.
-- Payment-session, refund and return-refund idempotency keys are limited to 100 characters by the backend. Refund reasons are limited to 500 characters. Return requests require `Refund` or `Exchange`, a 3–300-character request reason, 1–50 distinct order lines, quantities from 1–1000, 300-character line reasons, and 1000-character customer notes. Shipping zone and rate names are limited to 120 characters; a zone accepts up to 100 country codes.
-- Shipment creation sends `merchantOrderId`, `carrierId` or `carrierName`, `weightGrams` and `scheduledDeliveryAtUtc` using the actual `CreateShipmentCommand` payload.
+- Checkout, payment, refund and return-refund idempotency keys are limited to 100 characters. Product and variant inventory adjustments require idempotency keys up to 160 characters; warehouse transfers require keys up to 200 characters. Return receipt must include every approved return item exactly once, with the approved quantity, condition, and one of `NotTracked`, `Restock`, `Quarantine`, or `Discard`. Quarantined items are resolved later with `Restock` or `Discard`.
+- Merchant-order shipment creation uses `carrier`, tracking details and `assignedCourierAccountId`. The separate shipping shipment endpoint uses `merchantOrderId`, `carrierId` or `carrierName`, `weightGrams` and `scheduledDeliveryAtUtc`.
 - Tax rules created from the User SDK must include `merchantStoreId`. Platform-wide tax governance remains a Developer Console operation.
-- Review attachments send exactly `storedFileId` and `mediaType`; `mediaType` is `Image` or `Video`. Files must already be uploaded and owned by the current user.
+- Review attachments send exactly `storedFileId` and `mediaType`; `mediaType` is `Image` or `Video`. Files must already be uploaded and owned by the current user. Product gallery images use the product-specific Media V1 upload flow described below; they do not use `StoredFileId`.
 - Carrier webhooks are server-to-server only. The mobile SDK does not expose webhook ingestion or Developer Console carrier-secret rotation.
 - The PDF helper returns a protected endpoint only. It does not claim to download PDF bytes because the Core HTTP surface used here does not expose a documented binary response mode.
 
@@ -142,7 +143,7 @@ final posterUrl = commerce.getProductVideoPosterUrl(
 );
 ```
 
-Images use `getProductImageUrl(productId:, storageFileId:)`. Product image and video content endpoints return media content and support server-side access checks/range delivery as described by the backend.
+Each product exposes `images` with `mediaAssetId`, `sortOrder`, optional variant association, alt text, dimensions and generated rendition paths. Use `commerce.resolveCommerceMediaUrl(image.thumbnailUrl!)` or `commerce.getProductImageUrl(productId: product.id, mediaAssetId: image.mediaAssetId, variant: 'ImageLarge')` to obtain an absolute display URL. Product-image content is served through the public, rate-limited Commerce image endpoint only while the product is published and its store is active.
 
 ## Cart, order and payment
 
@@ -155,12 +156,16 @@ final updatedCart = await commerce.addToCart(
   quantity: 2,
 );
 
-final order = await commerce.createOrder();
+final address = (await commerce.getCustomerAddresses()).first;
+final orderId = await commerce.checkout(
+  addressId: address.id,
+  paymentMethod: 'Online',
+  idempotencyKey: checkoutAttemptId,
+);
 
-// An order is not a paid order. Choose a provider explicitly and use a
-// persistent unique idempotency key for this checkout attempt.
+// Checkout creates the order; a provider session initiates online payment.
 final session = await commerce.createPaymentSession(
-  orderId: order.id,
+  orderId: orderId,
   provider: 'YOUR_ENABLED_PROVIDER_CODE',
   idempotencyKey: checkoutAttemptId,
 );
@@ -170,9 +175,7 @@ if (session.checkoutUrl != null) {
 }
 ```
 
-Do not treat `createOrder()` or a created payment session as successful payment. Wait for the backend/provider-confirmed payment status. Keep the same idempotency key when retrying the same logical payment-session request.
-
-The deprecated `purchase(orderId)` method remains only for source compatibility. It throws `UnsupportedError` because the current payment API requires an explicit provider and idempotency key. Use `createPaymentSession()`.
+Do not treat checkout or a created payment session as successful payment. Wait for the backend/provider-confirmed payment status. Keep the same idempotency key when retrying the same logical payment-session request. `getPaymentProviders()` returns provider records (`providerCode`, `displayName`, `isSandbox`), not provider-name strings. Marketplace orders are created through `checkout()` and online payments use the explicit payment-session operation.
 
 ## Refunds, returns and exchanges
 
@@ -182,12 +185,34 @@ The SDK exposes the payment/refund/return routes:
 - `getMyRefunds`, `getStoreRefunds`, `requestRefund`
 - `retryProviderRefund`, `completeManualRefund`
 - `requestReturn`, `getMyReturns`, `getStoreReturns`
-- `reviewReturn`, `markReturnReceived`
+- `reviewReturn`, `markReturnReceived` (requires every return line and its inventory disposition), `resolveReturnQuarantine`
 - `requestReturnRefund`, `requestExchangeAdjustmentRefund`
 - `linkExchangeReplacementOrder`, `confirmExchangeAdjustmentPayment`, `completeExchange`
 - `importSettlement`, `getSettlements`
 
 Refund and settlement operations are permission-sensitive. Use them only in the merchant workflow authorized by the backend. A refund request is not a completed refund; check the returned refund status and rely on the backend's reconciliation flow. Purchase order quantities and warehouse transfer quantities are validated as positive whole units by the SDK before the backend applies its own validation.
+
+When the returned goods physically arrive, provide one receipt entry for every approved return line. Choose `restock` only for saleable stock, `quarantine` for goods that need inspection, `discard` for goods that cannot be resold, and `notTracked` for products whose inventory is not tracked:
+
+```dart
+await commerce.markReturnReceived(
+  returnId: returnId,
+  items: [
+    CommerceReturnReceiptItemInput(
+      returnItemId: returnItemId,
+      receivedQuantity: 1,
+      receivedCondition: 'Sealed',
+      inventoryDisposition: ReturnInventoryDisposition.restock,
+    ),
+  ],
+);
+
+// After inspecting a quarantined line:
+await commerce.resolveReturnQuarantine(
+  returnItemId: returnItemId,
+  resolution: ReturnInventoryResolution.restock,
+);
+```
 
 ## Shipping and delivery
 
@@ -209,8 +234,9 @@ A shipment can be created only for an eligible merchant order and a user with th
 - `getOrderInvoices`
 - `createCreditNote`
 - `getInvoicePdfEndpoint`
+- `downloadInvoicePdf`
 
-`getInvoicePdfEndpoint()` returns the authenticated invoice PDF endpoint. The endpoint requires the current User JWT; it is not a public download URL. Fetch the binary through an authenticated downloader that supplies the Core token. The current Core public HTTP API used by this package does not expose a documented binary `ResponseType.bytes` option, so the SDK intentionally does not pretend that a normal JSON `get()` call downloads PDF bytes.
+`getInvoicePdfEndpoint()` returns the protected absolute endpoint URL for integrations that need it. Use `downloadInvoicePdf(invoiceId)` for a typed `Uint8List` download through the shared Core HTTP client with the current User JWT. The endpoint is not public and must not be opened anonymously.
 
 Credit notes can only be issued for refunds/invoices that meet backend validation rules. The backend reconciliation worker may issue credit notes after successful refunds; clients should refresh invoice/credit-note state rather than assume a client-side action completed the accounting process.
 
@@ -222,8 +248,11 @@ final reviewId = await commerce.createReview(
   rating: 5,
   title: 'Excellent',
   body: 'Arrived as described.',
-  media: [
-    {'storedFileId': storedFileId, 'mediaType': 'Image'},
+  mediaInputs: [
+    CommerceReviewMediaInput(
+      storedFileId: storedFileId,
+      mediaType: 'Image',
+    ),
   ],
 );
 
@@ -236,7 +265,7 @@ final reviews = await commerce.getProductReviews(
 final statistics = await commerce.getProductReviewStatistics(product.id);
 ```
 
-The backend verifies purchase eligibility, duplicate review constraints, media ownership and moderation permissions. For attachments prefer `mediaInputs: [CommerceReviewMediaInput(storedFileId: ..., mediaType: 'Image')]`; accepted `mediaType` values are exactly `Image` or `Video`. Attachments must first be uploaded using the authorized Storage/Media SDK. The legacy `media` JSON parameter remains supported and is now validated against the same wire contract. Reply and moderation methods are not a bypass for merchant roles.
+The backend verifies purchase eligibility, duplicate review constraints, media ownership and moderation permissions. Use the typed `mediaInputs: [CommerceReviewMediaInput(storedFileId: ..., mediaType: 'Image')]`; accepted `mediaType` values are exactly `Image` or `Video`. Attachments must first be uploaded using the authorized Storage/Media SDK. Reply and moderation methods are not a bypass for merchant roles.
 
 ## Merchant operations
 
@@ -245,7 +274,7 @@ The SDK also exposes store-member workflows:
 - Branches, warehouses, suppliers, purchase orders and audit logs.
 - Create branch, warehouse, supplier and purchase order.
 - Receive a purchase order.
-- Transfer stock between warehouses.
+- Transfer stock between warehouses (requires an idempotency key).
 - Set a store role permission.
 
 Example:
@@ -300,37 +329,12 @@ Application-wide Marketplace settings, review/listing moderation and platform co
 
 ## Compatibility
 
-Version `1.3.0` requires `mebabl_core ^1.3.0` and exposes the current authenticated customer and merchant Commerce SDK routes from the supplied Phase 1–27 backend source. Developer Console routes under `/api/projects/**` and `/api/developers/**` are deliberately outside this SDK because they require Developer authentication.
+Version `2.0.0` requires `mebabl_core ^1.3.0` and `dio ^5.11.1`. It exposes the customer and merchant Commerce SDK routes from the backend after Phases 1–41. Developer Console routes under `/api/projects/**` and `/api/developers/**` are deliberately outside this SDK because they require Developer authentication.
 
 For the API/DTO contract, consult the backend source and the version's `CHANGELOG.md`.
 
 
-## Merchant-aware checkout
-
-The normal cart operations (`getCart`, `addToCart`, `updateCartItem`, and
-`removeCartItem`) continue to use the existing cart endpoints. For products
-owned by merchant stores, finalize the cart with `checkout`, not the legacy
-`createOrder()` method. The backend creates one parent order and a separate
-merchant fulfillment order for each seller.
-
-```dart
-final addresses = await commerce.getCustomerAddresses();
-final addressId = addresses.first.id; // Or let the customer select/create one.
-final orderId = await commerce.checkout(
-  addressId: addressId,
-  paymentMethod: 'CashOnDelivery',
-  idempotencyKey: 'checkout-session-unique-key',
-);
-```
-
-`createCustomerAddress` creates a delivery address when the customer has none.
-Checkout requires an address ID and uses the Application User JWT. The backend
-recalculates prices, validates stock, applies promotions, creates seller
-fulfillment orders, records the payment method, and clears the cart atomically.
-The idempotency key should be reused when retrying an uncertain request.
-
-
-## Merchant catalog management (SDK 1.3.0)
+## Merchant catalog management (SDK 2.0.0)
 
 The merchant workspace now uses SDK methods for every Commerce operation. Flutter screens should not call `commerce.core.http` or construct `/api/sdk/commerce/...` URLs themselves.
 
@@ -377,26 +381,39 @@ await commerce.submitProductListing(
 );
 ```
 
-### Product images
+### Product images (Media V1)
 
-Upload the image with `MebablStorageService` using the authenticated User session and the Project's published Storage Rules. Then attach the returned `StoredFile.id` through Commerce:
+Product images are uploaded using the product-specific endpoint. The SDK sends multipart field `file` through the shared Core HTTP client; the backend enforces JPEG/PNG/WebP/GIF signatures and a 20 MB limit, stores the original as private Media V1 content, and returns HTTP 202. Wait for `Ready`, then attach the `mediaAssetId` to the product gallery:
 
 ```dart
-final stored = await storage.uploadFile(
-  filePath: image.path,
-  path: 'commerce/products/$storeId',
-  contentType: 'image/jpeg',
-);
-
-final imageLinkId = await commerce.attachMerchantProductImage(
+final upload = await commerce.uploadMerchantProductImage(
   storeId: storeId,
   productId: productId,
-  storageFileId: stored.id,
-  order: 0,
+  bytes: await imageFile.readAsBytes(),
+  fileName: imageFile.name,
 );
+
+final media = await commerce.waitForMediaAssetReady(
+  mediaAssetId: upload.mediaAssetId,
+  timeout: const Duration(seconds: 45),
+);
+
+await commerce.attachMerchantProductImage(
+  storeId: storeId,
+  productId: productId,
+  mediaAssetId: upload.mediaAssetId,
+  sortOrder: 0,
+  altText: 'Phone front view',
+);
+
+final images = await commerce.getMerchantProductImages(
+  storeId: storeId,
+  productId: productId,
+);
+final displayUrl = commerce.resolveCommerceMediaUrl(images.first.contentUrl!);
 ```
 
-Removing a product-image link is separate from deleting the underlying Storage object. Use `removeMerchantProductImage` for the Commerce relation and use Storage deletion only when the file is no longer referenced. The public image endpoint is `getProductImageUrl` and only serves images while the product and store remain eligible.
+Use `updateMerchantProductImage` to change alt text/order and `removeMerchantProductImage` to remove the product-gallery link. Removing a link does not delete the underlying MediaAsset. Storefront catalog responses include the ready image renditions, while the public content endpoint serves them only for active, published products and active stores. Do not upload product images through generic Storage or attach `StoredFileId`.
 
 ### Product options and variants
 
@@ -431,7 +448,7 @@ final variantId = await commerce.createMerchantProductVariant(
 );
 ```
 
-The SDK also provides option-value editing/removal, variant update/archive, variant-level inventory adjustments/tracking, product-level inventory adjustments and inventory-movement history. The backend owns all constraints: option combinations, SKU uniqueness, stock non-negativity, historical preservation and variant-aware checkout.
+The SDK also provides option-value editing/removal, variant update/archive, variant-level inventory adjustments/tracking, product-level inventory adjustments and inventory-movement history. Product/variant adjustments require a unique `idempotencyKey` (up to 160 characters); warehouse transfers require one up to 200 characters. The inventory movement model exposes warehouse, reserved and quarantined quantity changes. The backend owns all constraints: option combinations, SKU uniqueness, stock non-negativity, historical preservation and variant-aware checkout.
 
 ### Product videos
 
@@ -439,9 +456,9 @@ Commerce owns the product-to-video link; Media V1 owns file upload and processin
 
 The Commerce SDK provides `getMerchantProductVideos`, `attachMerchantProductVideo`, `updateMerchantProductVideo` and `removeMerchantProductVideo`; use Media SDK for upload and readiness polling.
 
-## Customer and merchant order lifecycle (SDK 1.3.0)
+## Customer and merchant order lifecycle (SDK 2.0.0)
 
-The SDK exposes customer order history/tracking/cancellation/delivery confirmation and merchant order listing/details/status, shipment creation, courier shipment listing/status, delivery proof and cash-on-delivery collection. Marketplace products must be purchased with `checkout()` rather than deprecated `createOrder()`.
+The SDK exposes customer order history/tracking/cancellation/delivery confirmation and merchant order listing/details/status, shipment creation, courier shipment listing/status, delivery proof and cash-on-delivery collection. Marketplace products are purchased through `checkout()`.
 
 ```dart
 final addresses = await commerce.getCustomerAddresses();
@@ -462,7 +479,7 @@ final merchantOrders = await commerce.getMerchantOrders(
 
 The SDK covers customer/merchant operations exposed by `SdkCommerce*Controller` endpoints. Developer-only operations such as Marketplace-wide settings, global listing moderation, commission governance and Developer Console analytics are intentionally excluded. They require Developer JWT and belong in the Console, not in a Flutter client.
 
-The following endpoints use `PATCH` in the backend while `MebablCore` intentionally exposes `PUT` rather than `PATCH`: store status and merchant promotion status. Apply the included backend compatibility patch, which adds `PUT` aliases to those same controller actions while retaining the existing `PATCH` routes. No command handler or database schema changes are needed.
+Store status and promotion status use the backend's `PATCH` routes. The SDK calls those routes through `MebablCore.http.patch`; no backend compatibility alias is required.
 
 ## Merchant verification and driver network (1.4.0)
 
@@ -494,3 +511,10 @@ For companies, include `BusinessRegistration`. For drivers, submit `Identity`; c
 Approved drivers can set `Available`/`Offline`, view assignments, and accept or reject assignment offers. Merchants can list currently available drivers for a store and issue an assignment for a shipment. After acceptance, the existing shipment status and delivery-proof methods remain the source of truth.
 
 Storage security rules must allow authenticated uploads under the Project's active rule document for `commerce/merchant-verification/**` and `commerce/driver-verification/**` in the actual bucket. Keep verification documents private; do not broaden public read access.
+
+
+## Project Account identifiers (2.0.0)
+
+Merchant team membership is assigned to a Project `Account`, not to an Application-specific user projection. Pass `accountId` to `addMerchantStoreMember`. The current backend request DTO retains the wire property name `UserId`, but the SDK takes a Project `accountId` and maps it to the backend's `Accounts.Id` lookup.
+
+Merchant shipment assignment accepts only `assignedCourierAccountId`, the Project-scoped courier identity.
