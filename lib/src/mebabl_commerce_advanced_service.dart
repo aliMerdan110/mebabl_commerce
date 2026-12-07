@@ -503,9 +503,9 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
         'code': code.trim(),
         'name': name.trim(),
         'carrierType': carrierType,
-        if (countryCode != null) 'countryCode': countryCode.trim().toUpperCase(),
-        if (websiteUrl != null) 'websiteUrl': websiteUrl.trim(),
-        if (apiBaseUrl != null) 'apiBaseUrl': apiBaseUrl.trim(),
+        'countryCode': ?countryCode?.trim().toUpperCase(),
+        'websiteUrl': ?websiteUrl?.trim(),
+        'apiBaseUrl': ?apiBaseUrl?.trim(),
         'supportsLabels': supportsLabels,
         'supportsTracking': supportsTracking,
         'supportsCashOnDelivery': supportsCashOnDelivery,
@@ -541,9 +541,8 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       '$_shipping/stores/${Uri.encodeComponent(storeId)}/carriers/${Uri.encodeComponent(carrierId)}',
       data: {
         'isEnabled': isEnabled,
-        if (externalAccountReference != null)
-          'externalAccountReference': externalAccountReference,
-        if (settingsJson != null) 'settingsJson': settingsJson,
+        'externalAccountReference': ?externalAccountReference,
+        'settingsJson': ?settingsJson,
       },
       authMode: MebablAuthMode.user,
     );
@@ -571,8 +570,8 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       data: {
         'name': name.trim(),
         'countryCodes': countryCodes.map((x) => x.trim().toUpperCase()).toList(),
-        if (regions != null) 'regions': regions,
-        if (cities != null) 'cities': cities,
+        'regions': ?regions,
+        'cities': ?cities,
         'priority': priority,
       },
       authMode: MebablAuthMode.user,
@@ -691,10 +690,9 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
           'trackingNumber': trackingNumber.trim(),
         if (trackingUrl != null && trackingUrl.trim().isNotEmpty)
           'trackingUrl': trackingUrl.trim(),
-        if (weightGrams != null) 'weightGrams': weightGrams,
-        if (scheduledDeliveryAtUtc != null)
-          'scheduledDeliveryAtUtc':
-              scheduledDeliveryAtUtc.toUtc().toIso8601String(),
+        'weightGrams': ?weightGrams,
+        'scheduledDeliveryAtUtc':
+              ?scheduledDeliveryAtUtc?.toUtc().toIso8601String(),
       },
       authMode: MebablAuthMode.user,
     );
@@ -720,10 +718,9 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     await core.http.put(
       '$_shipping/shipments/${Uri.encodeComponent(shipmentId)}/label',
       data: {
-        if (carrierShipmentReference != null)
-          'carrierShipmentReference': carrierShipmentReference,
-        if (labelUrl != null) 'labelUrl': labelUrl,
-        if (labelStorageFileId != null) 'labelStorageFileId': labelStorageFileId,
+        'carrierShipmentReference': ?carrierShipmentReference,
+        'labelUrl': ?labelUrl,
+        'labelStorageFileId': ?labelStorageFileId,
       },
       authMode: MebablAuthMode.user,
     );
@@ -805,13 +802,11 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       data: {
         'recipientName': recipientName.trim(),
         'proofType': proofType,
-        if (otpCode != null) 'otpCode': otpCode,
-        if (evidenceStorageFileId != null)
-          'evidenceStorageFileId': evidenceStorageFileId,
-        if (signatureStorageFileId != null)
-          'signatureStorageFileId': signatureStorageFileId,
+        'otpCode': ?otpCode,
+        'evidenceStorageFileId': ?evidenceStorageFileId,
+        'signatureStorageFileId': ?signatureStorageFileId,
         'cashCollectedAmount': cashCollectedAmount,
-        if (notes != null) 'notes': notes,
+        'notes': ?notes,
       },
       authMode: MebablAuthMode.user,
     );
@@ -850,12 +845,12 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
         'ratePercent': ratePercent,
         'appliesToShipping': appliesToShipping,
         'pricesIncludeTax': pricesIncludeTax,
-        if (regionCode != null) 'regionCode': regionCode.trim(),
+        'regionCode': ?regionCode?.trim(),
         'merchantStoreId': merchantStoreId,
-        if (productCategoryId != null) 'productCategoryId': productCategoryId,
+        'productCategoryId': ?productCategoryId,
         'priority': priority,
-        if (startsAtUtc != null) 'startsAtUtc': startsAtUtc.toUtc().toIso8601String(),
-        if (endsAtUtc != null) 'endsAtUtc': endsAtUtc.toUtc().toIso8601String(),
+        'startsAtUtc': ?startsAtUtc?.toUtc().toIso8601String(),
+        'endsAtUtc': ?endsAtUtc?.toUtc().toIso8601String(),
       },
       authMode: MebablAuthMode.user,
     );
@@ -871,8 +866,8 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     final response = await core.http.post(
       '$_finance/orders/${Uri.encodeComponent(orderId)}/invoices',
       data: {
-        if (merchantOrderId != null) 'merchantOrderId': merchantOrderId,
-        if (dueAtUtc != null) 'dueAtUtc': dueAtUtc.toUtc().toIso8601String(),
+        'merchantOrderId': ?merchantOrderId,
+        'dueAtUtc': ?dueAtUtc?.toUtc().toIso8601String(),
       },
       authMode: MebablAuthMode.user,
     );
@@ -962,9 +957,9 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       data: {
         'orderItemId': orderItemId,
         'rating': rating,
-        if (title != null) 'title': title,
-        if (body != null) 'body': body,
-        if (normalizedMedia != null) 'media': normalizedMedia,
+        'title': ?title,
+        'body': ?body,
+        'media': ?normalizedMedia,
       },
       authMode: MebablAuthMode.user,
     );
@@ -1028,7 +1023,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       '$_reviews/${Uri.encodeComponent(reviewId)}/reports',
       data: {
         'reasonCode': reasonCode.trim(),
-        if (details != null) 'details': details.trim(),
+        'details': ?details?.trim(),
       },
       authMode: MebablAuthMode.user,
     );
@@ -1046,7 +1041,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       '$_reviews/${Uri.encodeComponent(reviewId)}/moderation',
       data: {
         'status': status.trim(),
-        if (notes != null) 'notes': notes.trim(),
+        'notes': ?notes?.trim(),
       },
       authMode: MebablAuthMode.user,
     );
@@ -1135,10 +1130,10 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
         'addressLine1': addressLine1.trim(),
         'city': city.trim(),
         'countryCode': countryCode.trim().toUpperCase(),
-        if (code != null) 'code': code.trim(),
-        if (addressLine2 != null) 'addressLine2': addressLine2.trim(),
-        if (region != null) 'region': region.trim(),
-        if (phone != null) 'phone': phone.trim(),
+        'code': ?code?.trim(),
+        'addressLine2': ?addressLine2?.trim(),
+        'region': ?region?.trim(),
+        'phone': ?phone?.trim(),
       },
       authMode: MebablAuthMode.user,
     );
@@ -1160,8 +1155,8 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       data: {
         'name': name.trim(),
         'code': code.trim(),
-        if (branchId != null) 'branchId': branchId,
-        if (addressJson != null) 'addressJson': addressJson,
+        'branchId': ?branchId,
+        'addressJson': ?addressJson,
         'isDefault': isDefault,
       },
       authMode: MebablAuthMode.user,
@@ -1183,11 +1178,11 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       '${_merchantOperationsPath(storeId)}/suppliers',
       data: {
         'name': name.trim(),
-        if (contactName != null) 'contactName': contactName.trim(),
-        if (email != null) 'email': email.trim(),
-        if (phone != null) 'phone': phone.trim(),
-        if (taxNumber != null) 'taxNumber': taxNumber.trim(),
-        if (addressJson != null) 'addressJson': addressJson,
+        'contactName': ?contactName?.trim(),
+        'email': ?email?.trim(),
+        'phone': ?phone?.trim(),
+        'taxNumber': ?taxNumber?.trim(),
+        'addressJson': ?addressJson,
       },
       authMode: MebablAuthMode.user,
     );
@@ -1230,8 +1225,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
         'supplierId': supplierId,
         'currency': currency.trim().toUpperCase(),
         'items': items,
-        if (expectedAtUtc != null)
-          'expectedAtUtc': expectedAtUtc.toUtc().toIso8601String(),
+        'expectedAtUtc': ?expectedAtUtc?.toUtc().toIso8601String(),
       },
       authMode: MebablAuthMode.user,
     );
@@ -1285,7 +1279,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
         'destinationWarehouseId': destinationWarehouseId,
         'items': items,
         'idempotencyKey': idempotencyKey.trim(),
-        if (notes != null) 'notes': notes,
+        'notes': ?notes,
       },
       authMode: MebablAuthMode.user,
     );
@@ -1334,10 +1328,10 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
         'query': query.trim(),
         'page': page,
         'pageSize': pageSize,
-        if (storeId != null) 'storeId': storeId,
-        if (categoryId != null) 'categoryId': categoryId,
-        if (minimumPrice != null) 'minimumPrice': minimumPrice,
-        if (maximumPrice != null) 'maximumPrice': maximumPrice,
+        'storeId': ?storeId,
+        'categoryId': ?categoryId,
+        'minimumPrice': ?minimumPrice,
+        'maximumPrice': ?maximumPrice,
       },
       authMode: MebablAuthMode.application,
     );
@@ -1411,7 +1405,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       queryParameters: {
         'fromUtc': fromUtc.toUtc().toIso8601String(),
         'toUtc': toUtc.toUtc().toIso8601String(),
-        if (storeId != null) 'storeId': storeId,
+        'storeId': ?storeId,
         'topProducts': topProducts,
       },
       authMode: MebablAuthMode.user,

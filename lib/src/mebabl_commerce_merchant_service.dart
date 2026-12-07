@@ -719,7 +719,7 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       '${_merchantProductPath(storeId, productId)}/images',
       data: {
         'MediaAssetId': mediaAssetId.trim(),
-        if (sortOrder != null) 'SortOrder': sortOrder,
+        'SortOrder': ?sortOrder,
         if (productVariantId != null && productVariantId.trim().isNotEmpty)
           'ProductVariantId': productVariantId.trim(),
         if (altText != null && altText.trim().isNotEmpty)
@@ -897,7 +897,7 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       queryParameters: {
         'page': page,
         'pageSize': pageSize,
-        if (storeId != null) 'storeId': storeId,
+        'storeId': ?storeId,
       },
       authMode: MebablAuthMode.user,
     );
