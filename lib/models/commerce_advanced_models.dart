@@ -1,10 +1,94 @@
-import 'product_media.dart';
-
 /// Typed storefront extensions and lightweight finance/shipping records.
 ///
 /// The complex administrative aggregates intentionally retain their original
 /// JSON payload in `data`, so additive backend DTO fields remain forward-compatible.
+
 typedef CommerceJson = Map<String, dynamic>;
+
+/// Product image reference returned by Commerce catalog and merchant APIs.
+/// `mediaAssetId` is the Media V1 identifier; it is not a StoredFile ID.
+class CommerceMediaUploadResult {
+  const CommerceMediaUploadResult({
+    required this.mediaAssetId,
+    required this.status,
+    required this.visibility,
+    this.maximumSizeBytes,
+    this.maximumDurationSeconds,
+    this.mediaDetailsUrl,
+    this.nextStep,
+  });
+
+  final String mediaAssetId;
+  final String status;
+  final String visibility;
+  final int? maximumSizeBytes;
+  final int? maximumDurationSeconds;
+  final String? mediaDetailsUrl;
+  final String? nextStep;
+
+  bool get isReady => status.toLowerCase() == 'ready';
+
+  factory CommerceMediaUploadResult.fromJson(CommerceJson json) {
+    Object? read(String key) => json[key] ?? json['${key[0].toUpperCase()}${key.substring(1)}'];
+    final size = read('maximumSizeBytes');
+    final duration = read('maximumDurationSeconds');
+    return CommerceMediaUploadResult(
+      mediaAssetId: (read('mediaAssetId') ?? read('id'))?.toString() ?? '',
+      status: read('status')?.toString() ?? '',
+      visibility: read('visibility')?.toString() ?? '',
+      maximumSizeBytes: size is num ? size.toInt() : int.tryParse(size?.toString() ?? ''),
+      maximumDurationSeconds: duration is num ? duration.toInt() : int.tryParse(duration?.toString() ?? ''),
+      mediaDetailsUrl: read('mediaDetailsUrl')?.toString(),
+      nextStep: read('nextStep')?.toString(),
+    );
+  }
+}
+
+class CommerceProductImage {
+  const CommerceProductImage({
+    required this.id,
+    required this.productId,
+    required this.mediaAssetId,
+    this.productVariantId,
+    this.altText,
+    required this.sortOrder,
+    this.width,
+    this.height,
+    this.thumbnailUrl,
+    this.contentUrl,
+    this.largeUrl,
+  });
+
+  final String id;
+  final String productId;
+  final String mediaAssetId;
+  final String? productVariantId;
+  final String? altText;
+  final int sortOrder;
+  final int? width;
+  final int? height;
+  final String? thumbnailUrl;
+  final String? contentUrl;
+  final String? largeUrl;
+
+  factory CommerceProductImage.fromJson(CommerceJson json) {
+    final width = _readValue(json, 'width');
+    final height = _readValue(json, 'height');
+    return CommerceProductImage(
+      id: _readString(json, 'id'),
+      productId: _readString(json, 'productId'),
+      mediaAssetId: _readString(json, 'mediaAssetId', 'MediaAssetId'),
+      productVariantId: _readNullableString(json, 'productVariantId'),
+      altText: _readNullableString(json, 'altText'),
+      sortOrder: _readInt(json, 'sortOrder'),
+      width: width == null ? null : _readInt(json, 'width', 'Width'),
+      height: height == null ? null : _readInt(json, 'height', 'Height'),
+      thumbnailUrl: _readNullableString(json, 'thumbnailUrl'),
+      contentUrl: _readNullableString(json, 'contentUrl'),
+      largeUrl: _readNullableString(json, 'largeUrl'),
+    );
+  }
+}
 
 CommerceJson commerceJsonMap(Object? value, {String label = 'Commerce response'}) {
   if (value is Map<String, dynamic>) return Map<String, dynamic>.from(value);
@@ -34,26 +118,28 @@ List<CommerceJson> commerceJsonList(
       .toList(growable: false);
 }
 
-String _readString(CommerceJson json, String key, [String? fallbackKey]) {
-  final value = json[key] ?? (fallbackKey == null ? null : json[fallbackKey]);
-  return value?.toString() ?? '';
-}
+Object? _readValue(CommerceJson json, String key, [String? fallbackKey]) =>
+    json[key] ?? json['${key[0].toUpperCase()}${key.substring(1)}'] ??
+    (fallbackKey == null ? null : json[fallbackKey]);
+
+String _readString(CommerceJson json, String key, [String? fallbackKey]) =>
+    _readValue(json, key, fallbackKey)?.toString() ?? '';
 
 String? _readNullableString(CommerceJson json, String key) {
-  final value = json[key];
+  final value = _readValue(json, key);
   if (value == null) return null;
   final text = value.toString().trim();
   return text.isEmpty ? null : text;
 }
 
 num _readNumber(CommerceJson json, String key, [String? fallbackKey]) {
-  final value = json[key] ?? (fallbackKey == null ? null : json[fallbackKey]);
+  final value = _readValue(json, key, fallbackKey);
   if (value is num) return value;
   return num.tryParse(value?.toString() ?? '') ?? 0;
 }
 
 num? _readNullableNumber(CommerceJson json, String key) {
-  final value = json[key];
+  final value = _readValue(json, key);
   if (value == null) return null;
   if (value is num) return value;
   return num.tryParse(value.toString());
@@ -63,10 +149,10 @@ int _readInt(CommerceJson json, String key, [String? fallbackKey]) =>
     _readNumber(json, key, fallbackKey).toInt();
 
 bool _readBool(CommerceJson json, String key, {bool fallback = false}) =>
-    json[key] is bool ? json[key] as bool : fallback;
+    _readValue(json, key) is bool ? _readValue(json, key) as bool : fallback;
 
 DateTime? _readDate(CommerceJson json, String key) {
-  final value = json[key];
+  final value = _readValue(json, key);
   if (value == null) return null;
   return DateTime.tryParse(value.toString());
 }
@@ -154,13 +240,14 @@ class ProductVariant {
   final int? weightGrams;
   final bool isActive;
   final List<VariantOptionSelection> options;
-  final List<ProductImage> images;
-
-  ProductImage? get primaryImage {
-    if (images.isEmpty) return null;
-    final ordered = [...images]
-      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
-    return ordered.first;
+  final List<String> imageStorageFileIds;
+  final List<CommerceProductImage> images;
+  List<String> get imageMediaAssetIds {
+    final linkedAssets = images
+        .map((image) => image.mediaAssetId)
+        .where((id) => id.isNotEmpty)
+        .toList(growable: false);
+    return linkedAssets.isNotEmpty ? linkedAssets : imageStorageFileIds;
   }
 
   const ProductVariant({
@@ -175,12 +262,14 @@ class ProductVariant {
     this.weightGrams,
     required this.isActive,
     required this.options,
-    required this.images,
+    required this.imageStorageFileIds,
+    this.images = const [],
   });
 
   factory ProductVariant.fromJson(CommerceJson json) {
-    final rawOptions = json['options'] ?? json['Options'];
-    final rawImages = json['images'] ?? json['Images'];
+    final rawOptions = json['options'];
+    final rawImages = json['images'] ?? json['Images'] ??
+        json['imageStorageFileIds'] ?? json['ImageStorageFileIds'];
     return ProductVariant(
       id: _readString(json, 'id'),
       sku: _readString(json, 'sku'),
@@ -200,10 +289,19 @@ class ProductVariant {
                 item.map((key, value) => MapEntry(key.toString(), value)),
               )).toList(growable: false)
           : const [],
+      imageStorageFileIds: rawImages is List
+          ? rawImages.map((item) {
+              if (item is Map) {
+                final map = item.map((key, value) => MapEntry(key.toString(), value));
+                return (map['mediaAssetId'] ?? map['MediaAssetId'] ?? '').toString();
+              }
+              return item.toString();
+            }).where((id) => id.isNotEmpty).toList(growable: false)
+          : const [],
       images: rawImages is List
-          ? rawImages.whereType<Map>().map((item) => ProductImage.fromJson(
-                item.map((key, value) => MapEntry(key.toString(), value)),
-              )).toList(growable: false)
+          ? rawImages.whereType<Map>().map((item) => CommerceProductImage.fromJson(
+              item.map((key, value) => MapEntry(key.toString(), value)),
+            )).toList(growable: false)
           : const [],
     );
   }
@@ -333,64 +431,6 @@ class StorefrontProductVideo {
         contentUrl: _readString(json, 'contentUrl'),
         posterUrl: _readString(json, 'posterUrl'),
       );
-}
-
-class CommercePaymentProvider {
-  const CommercePaymentProvider({
-    required this.providerCode,
-    required this.displayName,
-    required this.isSandbox,
-  });
-
-  final String providerCode;
-  final String displayName;
-  final bool isSandbox;
-
-  factory CommercePaymentProvider.fromJson(CommerceJson json) =>
-      CommercePaymentProvider(
-        providerCode: _readString(json, 'providerCode'),
-        displayName: _readString(json, 'displayName'),
-        isSandbox: _readBool(json, 'isSandbox'),
-      );
-}
-
-enum ReturnInventoryDisposition {
-  notTracked('NotTracked'),
-  restock('Restock'),
-  quarantine('Quarantine'),
-  discard('Discard');
-
-  const ReturnInventoryDisposition(this.wireValue);
-  final String wireValue;
-}
-
-enum ReturnInventoryResolution {
-  restock('Restock'),
-  discard('Discard');
-
-  const ReturnInventoryResolution(this.wireValue);
-  final String wireValue;
-}
-
-class CommerceReturnReceiptItemInput {
-  const CommerceReturnReceiptItemInput({
-    required this.returnItemId,
-    required this.receivedQuantity,
-    required this.receivedCondition,
-    required this.inventoryDisposition,
-  });
-
-  final String returnItemId;
-  final int receivedQuantity;
-  final String receivedCondition;
-  final ReturnInventoryDisposition inventoryDisposition;
-
-  CommerceJson toJson() => {
-        'returnItemId': returnItemId,
-        'receivedQuantity': receivedQuantity,
-        'receivedCondition': receivedCondition.trim(),
-        'inventoryDisposition': inventoryDisposition.wireValue,
-      };
 }
 
 class CommercePaymentSession {

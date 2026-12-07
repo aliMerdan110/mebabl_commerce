@@ -1,5 +1,3 @@
-import 'product_media.dart';
-
 import 'commerce_advanced_models.dart';
 
 /// Product record returned by the authenticated merchant-catalog endpoints.
@@ -18,12 +16,13 @@ class MerchantStoreProduct {
     this.compareAtPrice,
     this.categoryId,
     this.primaryMediaAssetId,
+    String? primaryStorageFileId,
     this.images = const [],
     this.createdAt,
     this.hasVariants = false,
     this.variantCount = 0,
     this.variantStockQuantity = 0,
-  });
+  }) : primaryStorageFileId = primaryStorageFileId ?? primaryMediaAssetId;
 
   final String id;
   final String name;
@@ -38,26 +37,12 @@ class MerchantStoreProduct {
   final bool isActive;
   final String? categoryId;
   final String? primaryMediaAssetId;
-  final List<ProductImage> images;
+  final String? primaryStorageFileId;
+  final List<CommerceProductImage> images;
   final DateTime? createdAt;
   final bool hasVariants;
   final int variantCount;
   final int variantStockQuantity;
-
-  ProductImage? get primaryImage {
-    if (images.isEmpty) return null;
-    final primaryId = primaryMediaAssetId;
-    if (primaryId != null) {
-      for (final image in images) {
-        if (image.mediaAssetId == primaryId) return image;
-      }
-    }
-    final productImages = images.where((image) => image.productVariantId == null).toList()
-      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
-    if (productImages.isNotEmpty) return productImages.first;
-    final ordered = [...images]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
-    return ordered.first;
-  }
 
   factory MerchantStoreProduct.fromJson(CommerceJson json) {
     Object? read(String key) => json[key] ?? json[_pascal(key)];
@@ -84,9 +69,11 @@ class MerchantStoreProduct {
       trackInventory: read('trackInventory') is bool ? read('trackInventory') as bool : true,
       isActive: read('isActive') is bool ? read('isActive') as bool : false,
       categoryId: optionalString('categoryId'),
-      primaryMediaAssetId: optionalString('primaryMediaAssetId'),
+      primaryMediaAssetId: optionalString('primaryMediaAssetId') ??
+          optionalString('primaryStorageFileId'),
       images: read('images') is List
-          ? (read('images') as List).whereType<Map>().map((item) => ProductImage.fromJson(
+          ? (read('images') as List).whereType<Map>().map((item) =>
+              CommerceProductImage.fromJson(
                 item.map((key, value) => MapEntry(key.toString(), value)),
               )).toList(growable: false)
           : const [],
@@ -146,10 +133,6 @@ class MerchantInventoryMovement {
     this.productVariantId,
     this.variantSku,
     this.variantName,
-    this.warehouseId,
-    this.reservedQuantityChange = 0,
-    this.idempotencyKey,
-    this.quarantinedQuantityChange = 0,
   });
 
   final String id;
@@ -163,10 +146,6 @@ class MerchantInventoryMovement {
   final String? productVariantId;
   final String? variantSku;
   final String? variantName;
-  final String? warehouseId;
-  final int reservedQuantityChange;
-  final String? idempotencyKey;
-  final int quarantinedQuantityChange;
 
   factory MerchantInventoryMovement.fromJson(CommerceJson json) {
     Object? read(String key) => json[key] ?? json[_pascal(key)];
@@ -182,10 +161,6 @@ class MerchantInventoryMovement {
       productVariantId: read('productVariantId')?.toString(),
       variantSku: read('variantSku')?.toString(),
       variantName: read('variantName')?.toString(),
-      warehouseId: read('warehouseId')?.toString(),
-      reservedQuantityChange: _intValue(read('reservedQuantityChange')) ,
-      idempotencyKey: read('idempotencyKey')?.toString(),
-      quarantinedQuantityChange: _intValue(read('quarantinedQuantityChange')) ,
     );
   }
 }

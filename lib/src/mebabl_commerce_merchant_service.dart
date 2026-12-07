@@ -1,11 +1,9 @@
-import 'dart:typed_data';
-
 import 'package:dio/dio.dart';
 import 'package:mebabl_core/mebabl_core.dart';
 
 import 'package:mebabl_commerce/models/commerce_advanced_models.dart';
 import 'package:mebabl_commerce/models/merchant_catalog_models.dart';
-import 'package:mebabl_commerce/models/product_media.dart';
+import 'package:mebabl_commerce/models/merchant_store_access.dart';
 import 'package:mebabl_commerce/src/mebabl_commerce_service.dart';
 
 /// Merchant catalog, inventory and order-lifecycle SDK operations.
@@ -25,6 +23,19 @@ extension MebablCommerceMerchantService on MebablCommerceService {
   // ---------------------------------------------------------------------------
   // Store profile and members
   // ---------------------------------------------------------------------------
+
+  /// Returns the effective server-calculated role and permission flags for this store.
+  /// The SDK never infers access locally from a role label.
+  Future<MerchantStoreAccess> getMyStoreAccess(String storeId) async {
+    _merchantRequireId(storeId, 'storeId');
+    final response = await core.http.get(
+      '${_merchantStorePath(storeId)}/my-access',
+      authMode: MebablAuthMode.user,
+    );
+    return MerchantStoreAccess.fromJson(commerceJsonMap(
+      response.data, label: 'Merchant store access',
+    ));
+  }
 
   Future<void> updateMerchantStoreProfile({
     required String storeId,
@@ -85,17 +96,26 @@ extension MebablCommerceMerchantService on MebablCommerceService {
 
   Future<String> addMerchantStoreMember({
     required String storeId,
-    required String accountId,
+    String? accountId,
+    @Deprecated('Pass accountId; this value identifies a Project Account.')
+    String? userId,
     required String role,
   }) async {
     _merchantRequireId(storeId, 'storeId');
-    _merchantRequireId(accountId, 'accountId');
+    if (accountId != null && userId != null &&
+        accountId.trim() != userId.trim()) {
+      throw ArgumentError(
+        'Pass either accountId or the legacy userId alias, not different values.',
+      );
+    }
+    final selectedAccountId = accountId ?? userId;
+    _merchantRequireId(selectedAccountId ?? '', 'accountId');
     _merchantRequireText(role, 'role', 32);
     final response = await core.http.post(
       '${_merchantStorePath(storeId)}/members',
-      // The backend's current request DTO retains the UserId wire name;
-      // the value is a Project Account ID and is resolved against Accounts.Id.
-      data: {'UserId': accountId.trim(), 'Role': role.trim()},
+      // The current backend DTO still names this field UserId, but the
+      // Project-scoped handler resolves the supplied value against Accounts.Id.
+      data: {'UserId': selectedAccountId!.trim(), 'Role': role.trim()},
       authMode: MebablAuthMode.user,
     );
     return _merchantCreatedId(response.data, 'store member');
@@ -534,18 +554,16 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     required String productId,
     required int quantityChange,
     required String reason,
-    required String idempotencyKey,
     String? notes,
   }) async {
     _merchantRequireId(storeId, 'storeId');
     _merchantRequireId(productId, 'productId');
     if (quantityChange == 0) throw ArgumentError.value(quantityChange, 'quantityChange');
-    _merchantRequireText(reason, 'reason', 40);
-    _merchantRequireText(idempotencyKey, 'idempotencyKey', 160);
-    if ((notes?.length ?? 0) > 1000) throw ArgumentError.value(notes, 'notes');
+    _merchantRequireText(reason, 'reason', 80);
+    if ((notes?.length ?? 0) > 500) throw ArgumentError.value(notes, 'notes');
     final response = await core.http.post(
       '${_merchantProductPath(storeId, productId)}/inventory-adjustments',
-      data: {'QuantityChange': quantityChange, 'Reason': reason.trim(), 'Notes': _merchantOptional(notes), 'IdempotencyKey': idempotencyKey.trim()},
+      data: {'QuantityChange': quantityChange, 'Reason': reason.trim(), 'Notes': _merchantOptional(notes)},
       authMode: MebablAuthMode.user,
     );
     final body = commerceJsonMap(response.data, label: 'Product inventory adjustment');
@@ -560,19 +578,17 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     required String variantId,
     required int quantityChange,
     required String reason,
-    required String idempotencyKey,
     String? notes,
   }) async {
     for (final entry in {'storeId': storeId, 'productId': productId, 'variantId': variantId}.entries) {
       _merchantRequireId(entry.value, entry.key);
     }
     if (quantityChange == 0) throw ArgumentError.value(quantityChange, 'quantityChange');
-    _merchantRequireText(reason, 'reason', 40);
-    _merchantRequireText(idempotencyKey, 'idempotencyKey', 160);
-    if ((notes?.length ?? 0) > 1000) throw ArgumentError.value(notes, 'notes');
+    _merchantRequireText(reason, 'reason', 80);
+    if ((notes?.length ?? 0) > 500) throw ArgumentError.value(notes, 'notes');
     final response = await core.http.post(
       '${_merchantProductPath(storeId, productId)}/variants/${Uri.encodeComponent(variantId)}/inventory-adjustments',
-      data: {'QuantityChange': quantityChange, 'Reason': reason.trim(), 'Notes': _merchantOptional(notes), 'IdempotencyKey': idempotencyKey.trim()},
+      data: {'QuantityChange': quantityChange, 'Reason': reason.trim(), 'Notes': _merchantOptional(notes)},
       authMode: MebablAuthMode.user,
     );
     final body = commerceJsonMap(response.data, label: 'Variant inventory adjustment');
@@ -629,55 +645,8 @@ extension MebablCommerceMerchantService on MebablCommerceService {
         .toList(growable: false);
   }
 
-  /// Uploads a private product image through the backend's product-aware
-  /// Media V1 endpoint. The response is HTTP 202; poll [getMediaAssetDetails]
-  /// until the asset is Ready before attaching it to a product.
-  Future<ProductImageUploadResult> uploadMerchantProductImage({
-    required String storeId,
-    required String productId,
-    required Uint8List bytes,
-    required String fileName,
-  }) async {
-    _merchantRequireId(storeId, 'storeId');
-    _merchantRequireId(productId, 'productId');
-    final normalizedName = fileName.trim();
-    if (normalizedName.isEmpty || normalizedName.length > 255 ||
-        normalizedName.contains('\\') || normalizedName.contains('/')) {
-      throw ArgumentError.value(fileName, 'fileName');
-    }
-    if (bytes.isEmpty || bytes.length > 20 * 1024 * 1024) {
-      throw ArgumentError('Product images must contain 1 byte to 20 MB.');
-    }
-    final extension = normalizedName.split('.').last.toLowerCase();
-    if (!const {'jpg', 'jpeg', 'png', 'webp', 'gif'}.contains(extension)) {
-      throw ArgumentError.value(fileName, 'fileName',
-          'Only JPEG, PNG, WebP and GIF images are accepted.');
-    }
-
-    final contentType = MultipartFile.lookupMediaType(normalizedName);
-    if (contentType == null) {
-      throw ArgumentError.value(fileName, 'fileName', 'A supported image MIME type is required.');
-    }
-    final form = FormData.fromMap({
-      'file': MultipartFile.fromBytes(
-        bytes,
-        filename: normalizedName,
-        contentType: contentType,
-      ),
-    });
-    final response = await core.http.postMultipart<dynamic>(
-      '${_merchantProductPath(storeId, productId)}/images/upload',
-      data: form,
-      authMode: MebablAuthMode.user,
-    );
-    return ProductImageUploadResult.fromJson(
-      commerceJsonMap(response.data, label: 'Product image upload'),
-    );
-  }
-
-  /// Lists the authenticated merchant's complete product gallery, including
-  /// image/variant association and generated rendition URLs.
-  Future<List<ProductImage>> getMerchantProductImages({
+  /// Lists the store-managed gallery and its Media V1 asset identifiers.
+  Future<List<CommerceProductImage>> getMerchantProductImages({
     required String storeId,
     required String productId,
   }) async {
@@ -688,42 +657,86 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       authMode: MebablAuthMode.user,
     );
     return commerceJsonList(response.data, label: 'Merchant product images')
-        .map(ProductImage.fromJson)
+        .map(CommerceProductImage.fromJson)
         .toList(growable: false);
   }
 
-  /// Attaches a Ready private Media V1 asset to the product or one variant.
+  /// Uploads a product image through the product-scoped Media V1 endpoint.
+  /// The returned asset is private and may need processing before attachment.
+  Future<CommerceMediaUploadResult> uploadMerchantProductImage({
+    required String storeId,
+    required String productId,
+    required MultipartFile file,
+  }) async {
+    _merchantRequireId(storeId, 'storeId');
+    _merchantRequireId(productId, 'productId');
+    if (file.length < 1 || file.length > 20 * 1024 * 1024) {
+      throw ArgumentError('Product images must be between 1 byte and 20 MB.');
+    }
+    final response = await core.http.postMultipart(
+      '${_merchantProductPath(storeId, productId)}/images/upload',
+      data: FormData.fromMap({'file': file}),
+      authMode: MebablAuthMode.user,
+    );
+    return CommerceMediaUploadResult.fromJson(
+      commerceJsonMap(response.data, label: 'Product image upload'),
+    );
+  }
+
+  /// Uploads a short product video (maximum 100 MB); attach the returned
+  /// mediaAssetId after Media V1 reports `Ready`.
+  Future<CommerceMediaUploadResult> uploadMerchantProductVideo({
+    required String storeId,
+    required String productId,
+    required MultipartFile file,
+  }) async {
+    _merchantRequireId(storeId, 'storeId');
+    _merchantRequireId(productId, 'productId');
+    if (file.length < 1 || file.length > 100 * 1024 * 1024) {
+      throw ArgumentError('Product videos must be between 1 byte and 100 MB.');
+    }
+    final response = await core.http.postMultipart(
+      '${_merchantProductPath(storeId, productId)}/videos/upload',
+      data: FormData.fromMap({'file': file}),
+      authMode: MebablAuthMode.user,
+    );
+    return CommerceMediaUploadResult.fromJson(
+      commerceJsonMap(response.data, label: 'Product video upload'),
+    );
+  }
+
+  /// Attaches a Ready private Media V1 image to a product or one variant.
+  /// Upload the file through Media V1 first; pass the returned mediaAssetId.
   Future<String> attachMerchantProductImage({
     required String storeId,
     required String productId,
-    required String mediaAssetId,
+    String? mediaAssetId,
+    @Deprecated('Use mediaAssetId; product images reference Media V1 assets.')
+    String? storageFileId,
     int? sortOrder,
+    @Deprecated('Use sortOrder.') int? order,
     String? productVariantId,
     String? altText,
   }) async {
-    for (final entry in {
-      'storeId': storeId,
-      'productId': productId,
-      'mediaAssetId': mediaAssetId,
-    }.entries) {
-      _merchantRequireId(entry.value, entry.key);
+    _merchantRequireId(storeId, 'storeId');
+    _merchantRequireId(productId, 'productId');
+    if (mediaAssetId != null && storageFileId != null &&
+        mediaAssetId.trim() != storageFileId.trim()) {
+      throw ArgumentError('Pass one mediaAssetId value; the legacy storageFileId alias must match it.');
     }
-    if (sortOrder != null && (sortOrder < 0 || sortOrder > 1000)) {
-      throw ArgumentError.value(sortOrder, 'sortOrder');
+    final assetId = (mediaAssetId ?? storageFileId ?? '').trim();
+    _merchantRequireId(assetId, 'mediaAssetId');
+    if (sortOrder != null && sortOrder < 0 || order != null && order < 0) {
+      throw ArgumentError('sortOrder cannot be negative.');
     }
-    if ((altText?.length ?? 0) > 300) throw ArgumentError.value(altText, 'altText');
-    if (productVariantId != null && productVariantId.trim().isNotEmpty) {
-      _merchantRequireId(productVariantId, 'productVariantId');
-    }
+    if ((altText?.length ?? 0) > 500) throw ArgumentError('altText cannot exceed 500 characters.');
     final response = await core.http.post(
       '${_merchantProductPath(storeId, productId)}/images',
       data: {
-        'MediaAssetId': mediaAssetId.trim(),
-        'SortOrder': ?sortOrder,
-        if (productVariantId != null && productVariantId.trim().isNotEmpty)
-          'ProductVariantId': productVariantId.trim(),
-        if (altText != null && altText.trim().isNotEmpty)
-          'AltText': altText.trim(),
+        'MediaAssetId': assetId,
+        'SortOrder': sortOrder ?? order,
+        'ProductVariantId': _merchantOptional(productVariantId),
+        'AltText': _merchantOptional(altText),
       },
       authMode: MebablAuthMode.user,
     );
@@ -737,15 +750,11 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     required int sortOrder,
     String? altText,
   }) async {
-    for (final entry in {
-      'storeId': storeId,
-      'productId': productId,
-      'imageId': imageId,
-    }.entries) {
+    for (final entry in {'storeId': storeId, 'productId': productId, 'imageId': imageId}.entries) {
       _merchantRequireId(entry.value, entry.key);
     }
-    if (sortOrder < 0 || sortOrder > 1000 || (altText?.length ?? 0) > 300) {
-      throw ArgumentError('Product image sort order or alt text is invalid.');
+    if (sortOrder < 0 || (altText?.length ?? 0) > 500) {
+      throw ArgumentError('Image sort order or alt text is invalid.');
     }
     await core.http.put(
       '${_merchantProductPath(storeId, productId)}/images/${Uri.encodeComponent(imageId)}',
@@ -897,7 +906,7 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       queryParameters: {
         'page': page,
         'pageSize': pageSize,
-        'storeId': ?storeId,
+        if (storeId != null) 'storeId': storeId,
       },
       authMode: MebablAuthMode.user,
     );
@@ -934,9 +943,16 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     String? trackingNumber,
     String? trackingUrl,
     String? assignedCourierAccountId,
+    @Deprecated('Use assignedCourierAccountId for Project Account identity.')
+    String? assignedCourierUserId,
     DateTime? estimatedDeliveryAt,
   }) async {
     _merchantRequireId(merchantOrderId, 'merchantOrderId');
+    if (assignedCourierAccountId != null && assignedCourierUserId != null) {
+      throw ArgumentError(
+        'Pass assignedCourierAccountId or the deprecated assignedCourierUserId, not both.',
+      );
+    }
     _merchantRequireText(carrier, 'carrier', 100);
     if ((trackingNumber?.length ?? 0) > 100 ||
         (trackingUrl?.length ?? 0) > 1000) {
@@ -950,6 +966,8 @@ extension MebablCommerceMerchantService on MebablCommerceService {
         'TrackingUrl': _merchantOptional(trackingUrl),
         'AssignedCourierAccountId':
             _merchantOptional(assignedCourierAccountId),
+        // Legacy projection assignment remains accepted by the current API.
+        'AssignedCourierUserId': _merchantOptional(assignedCourierUserId),
         'EstimatedDeliveryAt': estimatedDeliveryAt?.toUtc().toIso8601String(),
       },
       authMode: MebablAuthMode.user,
@@ -1132,7 +1150,7 @@ extension MebablCommerceMerchantService on MebablCommerceService {
   }) async {
     _merchantRequireId(storeId, 'storeId');
     _merchantRequireId(promotionId, 'promotionId');
-    await core.http.patch(
+    await core.http.put(
       '${_merchantStorePath(storeId)}/promotions/${Uri.encodeComponent(promotionId)}/status',
       data: {'IsActive': isActive},
       authMode: MebablAuthMode.user,
