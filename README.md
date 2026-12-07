@@ -1,5 +1,13 @@
 # Mebabl Commerce SDK for Flutter
 
+
+- Package: `mebabl_commerce`
+- Version: `2.0.1`
+- Dart SDK: `>=3.8.0 <4.0.0`
+- Core dependency: `mebabl_core: ^1.4.0`
+
+
+
 `mebabl_commerce` is the Flutter SDK for the Babilo Commerce API. Version `2.0.0` aligns product galleries with Media V1, inventory operations with the idempotent warehouse ledger, and return receipt with inventory disposition. It targets the commercial backend contract after Phases 1–41.
 
 - Package: `mebabl_commerce`
