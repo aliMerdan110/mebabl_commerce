@@ -1,4 +1,4 @@
-## 1.6.0
+## 2.0.2
 
 - Added typed, server-authoritative `getMyStoreAccess()` permissions discovery.
 - Corrected store status changes to use the backend `PATCH` route.
