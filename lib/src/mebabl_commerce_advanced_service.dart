@@ -4,21 +4,22 @@ import 'package:mebabl_core/mebabl_core.dart';
 
 import 'package:mebabl_commerce/models/commerce_advanced_models.dart';
 import 'package:mebabl_commerce/models/commerce_review_media_input.dart';
+import 'package:mebabl_commerce/src/commerce_api_routes.dart';
 import 'package:mebabl_commerce/src/mebabl_commerce_service.dart';
 
-/// Backward-compatible SDK surface for the commerce API added in phases 18–27.
+/// Advanced SDK operations mapped to the current authenticated Commerce API.
 ///
 /// Customer-facing calls use the signed-in Application User JWT. Store
 /// operations still pass through backend membership/permission checks. The
 /// Developer Console must use its own Developer JWT and must not call these
 /// methods to perform platform-wide administration.
 extension MebablCommerceAdvancedService on MebablCommerceService {
-  static const String _commerce = '/api/sdk/commerce';
-  static const String _catalog = '/api/sdk/commerce/catalog';
-  static const String _shipping = '/api/sdk/commerce/shipping';
-  static const String _finance = '/api/sdk/commerce/finance';
-  static const String _reviews = '/api/sdk/commerce/reviews';
-  static const String _marketplace = '/api/sdk/commerce/marketplace';
+  static const String _commerce = CommerceApiRoutes.commerce;
+  static const String _catalog = CommerceApiRoutes.catalog;
+  static const String _shipping = CommerceApiRoutes.shipping;
+  static const String _finance = CommerceApiRoutes.finance;
+  static const String _reviews = CommerceApiRoutes.reviews;
+  static const String _marketplace = CommerceApiRoutes.marketplace;
 
   // ---------------------------------------------------------------------------
   // Storefront: promotions, product variants and short videos
@@ -27,7 +28,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
   Future<List<StorefrontPromotion>> getStorePromotions(String storeId) async {
     _requireCommerceId(storeId, 'storeId');
     final response = await core.http.get(
-      '$_catalog/stores/${Uri.encodeComponent(storeId)}/promotions',
+      '${CommerceApiRoutes.catalogStore(storeId)}/promotions',
       authMode: MebablAuthMode.application,
     );
     return commerceJsonList(response.data, label: 'Store promotions')
@@ -38,7 +39,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
   Future<ProductVariantCatalog> getProductVariants(String productId) async {
     _requireCommerceId(productId, 'productId');
     final response = await core.http.get(
-      '$_catalog/products/${Uri.encodeComponent(productId)}/variants',
+      CommerceApiRoutes.productVariants(productId),
       authMode: MebablAuthMode.application,
     );
     return ProductVariantCatalog.fromJson(
@@ -51,7 +52,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
   ) async {
     _requireCommerceId(productId, 'productId');
     final response = await core.http.get(
-      '$_catalog/products/${Uri.encodeComponent(productId)}/videos',
+      CommerceApiRoutes.productVideos(productId),
       authMode: MebablAuthMode.application,
     );
     return commerceJsonList(response.data, label: 'Product videos')
@@ -77,24 +78,24 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     _requireCommerceId(productId, 'productId');
     _requireCommerceId(mediaAssetId, 'mediaAssetId');
     final base = core.config.baseUrl.replaceFirst(RegExp(r'/+$'), '');
-    return '$base$_catalog/products/${Uri.encodeComponent(productId)}'
-        '/videos/${Uri.encodeComponent(mediaAssetId)}/$kind';
+    return '$base${CommerceApiRoutes.productVideoResource(productId, mediaAssetId, kind)}';
   }
 
   // ---------------------------------------------------------------------------
   // Payment lifecycle, refunds, returns, exchanges and settlements
   // ---------------------------------------------------------------------------
 
-  Future<List<String>> getPaymentProviders() async {
+  /// Lists Project-configured providers for which this backend has a live
+  /// gateway implementation. A provider code is not itself proof of availability.
+  Future<List<CommercePaymentProvider>> getPaymentProviders() async {
     final response = await core.http.get(
-      '$_commerce/payment-providers',
+      CommerceApiRoutes.paymentProviders,
       authMode: MebablAuthMode.user,
     );
-    final raw = response.data;
-    if (raw is! List) {
-      throw const FormatException('Payment provider response must be an array.');
-    }
-    return raw.map((item) => item.toString()).toList(growable: false);
+    return commerceJsonList(response.data, label: 'Payment providers')
+        .map(CommercePaymentProvider.fromJson)
+        .where((provider) => provider.providerCode.isNotEmpty)
+        .toList(growable: false);
   }
 
   Future<CommercePaymentSession> createPaymentSession({
@@ -106,7 +107,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     _requireText(provider, 'provider', maxLength: 80);
     _requireText(idempotencyKey, 'idempotencyKey', maxLength: 100);
     final response = await core.http.post(
-      '$_commerce/orders/${Uri.encodeComponent(orderId)}/payment-sessions',
+      CommerceApiRoutes.paymentSession(orderId),
       data: {'provider': provider.trim(), 'idempotencyKey': idempotencyKey.trim()},
       authMode: MebablAuthMode.user,
     );
@@ -115,13 +116,15 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     );
   }
 
-  Future<List<CommerceJson>> getPaymentAttempts(String orderId) async {
+  Future<List<CommercePaymentSession>> getPaymentAttempts(String orderId) async {
     _requireCommerceId(orderId, 'orderId');
     final response = await core.http.get(
-      '$_commerce/orders/${Uri.encodeComponent(orderId)}/payment-attempts',
+      CommerceApiRoutes.paymentAttempts(orderId),
       authMode: MebablAuthMode.user,
     );
-    return commerceJsonList(response.data, label: 'Payment attempts');
+    return commerceJsonList(response.data, label: 'Payment attempts')
+        .map(CommercePaymentSession.fromJson)
+        .toList(growable: false);
   }
 
   Future<List<CommerceJson>> getMyRefunds({

@@ -1,16 +1,15 @@
-import 'package:mebabl_core/mebabl_core.dart';
-
 import 'package:mebabl_commerce/models/cart.dart';
 import 'package:mebabl_commerce/models/customer_address.dart';
+import 'package:mebabl_commerce/models/merchant_store_membership.dart';
 import 'package:mebabl_commerce/models/order.dart';
 import 'package:mebabl_commerce/models/product.dart';
 import 'package:mebabl_commerce/models/product_category.dart';
 import 'package:mebabl_commerce/models/product_page.dart';
-import 'package:mebabl_commerce/models/merchant_store_membership.dart';
-import 'package:mebabl_commerce/models/purchase.dart';
 import 'package:mebabl_commerce/models/storefront_store.dart';
+import 'package:mebabl_commerce/src/commerce_api_routes.dart';
+import 'package:mebabl_core/mebabl_core.dart';
 
-/// Commerce client for the Mebabl/Babilo SDK.
+/// Commerce client for the Babilo SDK.
 ///
 /// Storefront reads use the application-scoped catalog endpoints. Cart and
 /// order operations continue to use the authenticated SDK-user endpoints.
@@ -18,9 +17,6 @@ class MebablCommerceService {
   final MebablCore core;
 
   const MebablCommerceService({required this.core});
-
-  static const String _catalogPath = '/api/sdk/commerce/catalog';
-  static const String _commercePath = '/api/sdk/commerce';
 
   /// Returns the paginated public storefront catalog.
   Future<ProductPage> getProductPage({
@@ -33,7 +29,7 @@ class MebablCommerceService {
   }) async {
     _validatePage(page, pageSize);
     final response = await core.http.get(
-      '$_catalogPath/products',
+      CommerceApiRoutes.catalogProducts,
       authMode: MebablAuthMode.application,
       queryParameters: {
         if (storeId != null && storeId.trim().isNotEmpty)
@@ -74,7 +70,7 @@ class MebablCommerceService {
   Future<Product> getProduct(String productId) async {
     _validateId(productId, 'productId');
     final response = await core.http.get(
-      '$_catalogPath/products/${Uri.encodeComponent(productId)}',
+      CommerceApiRoutes.catalogProduct(productId),
       authMode: MebablAuthMode.application,
     );
     return Product.fromJson(_asMap(response.data));
@@ -86,7 +82,7 @@ class MebablCommerceService {
   }) async {
     _validatePage(page, pageSize);
     final response = await core.http.get(
-      '$_catalogPath/stores',
+      CommerceApiRoutes.catalogStores,
       queryParameters: {'page': page, 'pageSize': pageSize},
       authMode: MebablAuthMode.application,
     );
@@ -99,7 +95,7 @@ class MebablCommerceService {
     final normalized = slug.trim();
     if (normalized.isEmpty) throw ArgumentError.value(slug, 'slug');
     final response = await core.http.get(
-      '$_catalogPath/stores/${Uri.encodeComponent(normalized)}',
+      CommerceApiRoutes.storefrontStore(normalized),
       authMode: MebablAuthMode.application,
     );
     return StorefrontStore.fromJson(_asMap(response.data));
@@ -142,7 +138,7 @@ class MebablCommerceService {
     }
 
     final response = await core.http.post(
-      '$_commercePath/stores',
+      CommerceApiRoutes.merchantStores,
       data: {
         'name': normalizedName,
         'slug': normalizedSlug,
@@ -173,7 +169,7 @@ class MebablCommerceService {
   /// and current approval/status value for each store.
   Future<List<MerchantStoreMembership>> getMyStores() async {
     final response = await core.http.get(
-      '$_commercePath/stores/mine',
+      CommerceApiRoutes.merchantStoresMine,
       authMode: MebablAuthMode.user,
     );
     return _asList(response.data)
@@ -185,7 +181,7 @@ class MebablCommerceService {
   Future<List<ProductCategory>> getCategories(String storeId) async {
     _validateId(storeId, 'storeId');
     final response = await core.http.get(
-      '$_catalogPath/stores/${Uri.encodeComponent(storeId)}/categories',
+      '${CommerceApiRoutes.catalogStore(storeId)}/categories',
       authMode: MebablAuthMode.application,
     );
     return _asList(response.data)
@@ -202,28 +198,18 @@ class MebablCommerceService {
   }) {
     _validateId(productId, 'productId');
     _validateId(mediaAssetId, 'mediaAssetId');
-    if (!const {'Thumbnail', 'ImageMedium', 'ImageLarge'}.contains(variant)) {
+    if (!const {'Thumbnail', 'ImageSmall', 'ImageMedium', 'Preview', 'ImageLarge'}
+        .contains(variant)) {
       throw ArgumentError.value(variant, 'variant', 'Unsupported image variant.');
     }
     final base = core.config.baseUrl.replaceFirst(RegExp(r'/+$'), '');
-    return '$base$_catalogPath/products/${Uri.encodeComponent(productId)}'
-        '/images/${Uri.encodeComponent(mediaAssetId)}/content?variant=$variant';
+    return '$base${CommerceApiRoutes.productImageContent(productId, mediaAssetId)}'
+        '?variant=$variant';
   }
-
-  /// Legacy name retained for source compatibility. The parameter value must
-  /// be the Media V1 `mediaAssetId`, not a StoredFile identifier.
-  @Deprecated('Use getProductImageContentUrl(mediaAssetId: ...) instead.')
-  String getProductImageUrl({
-    required String productId,
-    required String storageFileId,
-  }) => getProductImageContentUrl(
-        productId: productId,
-        mediaAssetId: storageFileId,
-      );
 
   Future<Cart> getCart() async {
     final response = await core.http.get(
-      '$_commercePath/cart',
+      CommerceApiRoutes.cart,
       authMode: MebablAuthMode.user,
     );
     return Cart.fromJson(_asMap(response.data));
@@ -232,7 +218,7 @@ class MebablCommerceService {
   /// Lists delivery addresses saved by the signed-in customer.
   Future<List<CustomerAddress>> getCustomerAddresses() async {
     final response = await core.http.get(
-      '$_commercePath/addresses',
+      CommerceApiRoutes.customerAddresses,
       authMode: MebablAuthMode.user,
     );
     return _asList(response.data)
@@ -276,7 +262,7 @@ class MebablCommerceService {
     }
 
     final response = await core.http.post(
-      '$_commercePath/addresses',
+      CommerceApiRoutes.customerAddresses,
       data: {
         ...values,
         if (line2 != null && line2.trim().isNotEmpty) 'line2': line2.trim(),
@@ -319,7 +305,7 @@ class MebablCommerceService {
       throw ArgumentError.value(customerNotes, 'customerNotes');
     }
     final response = await core.http.post(
-      '$_commercePath/checkout',
+      CommerceApiRoutes.checkout,
       data: {
         'addressId': addressId.trim(),
         'paymentMethod': normalizedPaymentMethod,
@@ -352,7 +338,7 @@ class MebablCommerceService {
     if (quantity < 1) throw ArgumentError.value(quantity, 'quantity');
     // The API responds with the created cart-item ID, not a Cart document.
     await core.http.post(
-      '$_commercePath/cart/items',
+      CommerceApiRoutes.cartItems,
       data: {
         'productId': productId,
         'quantity': quantity,
@@ -372,7 +358,7 @@ class MebablCommerceService {
     if (quantity < 1) throw ArgumentError.value(quantity, 'quantity');
     // The SDK API contract uses PUT and returns NoContent on success.
     await core.http.put(
-      '$_commercePath/cart/items/${Uri.encodeComponent(itemId)}',
+      CommerceApiRoutes.cartItem(itemId),
       data: {'quantity': quantity},
       authMode: MebablAuthMode.user,
     );
@@ -382,36 +368,16 @@ class MebablCommerceService {
   Future<Cart> removeCartItem(String itemId) async {
     _validateId(itemId, 'itemId');
     await core.http.delete(
-      '$_commercePath/cart/items/${Uri.encodeComponent(itemId)}',
+      CommerceApiRoutes.cartItem(itemId),
       authMode: MebablAuthMode.user,
     );
     return getCart();
   }
 
-  /// Creates a legacy order for products outside merchant stores.
-  ///
-  /// Marketplace products with a `MerchantStoreId` must use [checkout] so the
-  /// backend creates the parent order and a separate fulfillment order per store.
-  @Deprecated('Use checkout() for merchant-store products.')
-  Future<Order> createOrder() async {
-    final response = await core.http.post(
-      '$_commercePath/orders',
-      authMode: MebablAuthMode.user,
-    );
-    final payload = _asMap(response.data);
-    final orderId = (payload['id'] ?? payload['orderId'])?.toString();
-    if (orderId == null || orderId.trim().isEmpty) {
-      throw const FormatException(
-        'The create-order response did not contain an order ID.',
-      );
-    }
-    return getOrder(orderId);
-  }
-
   Future<List<Order>> getOrders({int page = 1, int pageSize = 20}) async {
     _validatePage(page, pageSize);
     final response = await core.http.get(
-      '$_commercePath/orders',
+      CommerceApiRoutes.customerOrders,
       queryParameters: {'page': page, 'pageSize': pageSize},
       authMode: MebablAuthMode.user,
     );
@@ -423,27 +389,10 @@ class MebablCommerceService {
   Future<Order> getOrder(String orderId) async {
     _validateId(orderId, 'orderId');
     final response = await core.http.get(
-      '$_commercePath/orders/${Uri.encodeComponent(orderId)}',
+      CommerceApiRoutes.customerOrder(orderId),
       authMode: MebablAuthMode.user,
     );
     return Order.fromJson(_asMap(response.data));
-  }
-
-  /// Kept for source compatibility with SDK 1.0.0.
-  ///
-  /// Compatibility stub retained for applications compiled against 1.0.x.
-  ///
-  /// The current payment API requires an explicit provider and idempotency key.
-  /// Use `createPaymentSession` from `MebablCommerceAdvancedService` instead.
-  @Deprecated(
-    'Use createPaymentSession(orderId, provider, idempotencyKey). '
-    'Creating an order is not payment authorization or capture.',
-  )
-  Future<Purchase> purchase(String orderId) async {
-    _validateId(orderId, 'orderId');
-    throw UnsupportedError(
-      'Payment initiation is not exposed by the current Commerce API contract.',
-    );
   }
 
   static Map<String, dynamic> _asMap(Object? value) {

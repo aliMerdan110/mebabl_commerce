@@ -5,45 +5,7 @@
 
 typedef CommerceJson = Map<String, dynamic>;
 
-/// Product image reference returned by Commerce catalog and merchant APIs.
-/// `mediaAssetId` is the Media V1 identifier; it is not a StoredFile ID.
-class CommerceMediaUploadResult {
-  const CommerceMediaUploadResult({
-    required this.mediaAssetId,
-    required this.status,
-    required this.visibility,
-    this.maximumSizeBytes,
-    this.maximumDurationSeconds,
-    this.mediaDetailsUrl,
-    this.nextStep,
-  });
-
-  final String mediaAssetId;
-  final String status;
-  final String visibility;
-  final int? maximumSizeBytes;
-  final int? maximumDurationSeconds;
-  final String? mediaDetailsUrl;
-  final String? nextStep;
-
-  bool get isReady => status.toLowerCase() == 'ready';
-
-  factory CommerceMediaUploadResult.fromJson(CommerceJson json) {
-    Object? read(String key) => json[key] ?? json['${key[0].toUpperCase()}${key.substring(1)}'];
-    final size = read('maximumSizeBytes');
-    final duration = read('maximumDurationSeconds');
-    return CommerceMediaUploadResult(
-      mediaAssetId: (read('mediaAssetId') ?? read('id'))?.toString() ?? '',
-      status: read('status')?.toString() ?? '',
-      visibility: read('visibility')?.toString() ?? '',
-      maximumSizeBytes: size is num ? size.toInt() : int.tryParse(size?.toString() ?? ''),
-      maximumDurationSeconds: duration is num ? duration.toInt() : int.tryParse(duration?.toString() ?? ''),
-      mediaDetailsUrl: read('mediaDetailsUrl')?.toString(),
-      nextStep: read('nextStep')?.toString(),
-    );
-  }
-}
-
+/// Product image attachment returned by Commerce catalog and merchant APIs.
 class CommerceProductImage {
   const CommerceProductImage({
     required this.id,
@@ -240,15 +202,11 @@ class ProductVariant {
   final int? weightGrams;
   final bool isActive;
   final List<VariantOptionSelection> options;
-  final List<String> imageStorageFileIds;
   final List<CommerceProductImage> images;
-  List<String> get imageMediaAssetIds {
-    final linkedAssets = images
-        .map((image) => image.mediaAssetId)
-        .where((id) => id.isNotEmpty)
-        .toList(growable: false);
-    return linkedAssets.isNotEmpty ? linkedAssets : imageStorageFileIds;
-  }
+  List<String> get imageMediaAssetIds => images
+      .map((image) => image.mediaAssetId)
+      .where((id) => id.isNotEmpty)
+      .toList(growable: false);
 
   const ProductVariant({
     required this.id,
@@ -262,14 +220,12 @@ class ProductVariant {
     this.weightGrams,
     required this.isActive,
     required this.options,
-    required this.imageStorageFileIds,
     this.images = const [],
   });
 
   factory ProductVariant.fromJson(CommerceJson json) {
     final rawOptions = json['options'];
-    final rawImages = json['images'] ?? json['Images'] ??
-        json['imageStorageFileIds'] ?? json['ImageStorageFileIds'];
+    final rawImages = json['images'] ?? json['Images'];
     return ProductVariant(
       id: _readString(json, 'id'),
       sku: _readString(json, 'sku'),
@@ -288,15 +244,6 @@ class ProductVariant {
               VariantOptionSelection.fromJson(
                 item.map((key, value) => MapEntry(key.toString(), value)),
               )).toList(growable: false)
-          : const [],
-      imageStorageFileIds: rawImages is List
-          ? rawImages.map((item) {
-              if (item is Map) {
-                final map = item.map((key, value) => MapEntry(key.toString(), value));
-                return (map['mediaAssetId'] ?? map['MediaAssetId'] ?? '').toString();
-              }
-              return item.toString();
-            }).where((id) => id.isNotEmpty).toList(growable: false)
           : const [],
       images: rawImages is List
           ? rawImages.whereType<Map>().map((item) => CommerceProductImage.fromJson(
@@ -430,6 +377,27 @@ class StorefrontProductVideo {
         height: json['height'] == null ? null : _readInt(json, 'height'),
         contentUrl: _readString(json, 'contentUrl'),
         posterUrl: _readString(json, 'posterUrl'),
+      );
+}
+
+/// A payment provider that is enabled for the current Project and has a
+/// registered backend gateway. Returned by GET /api/sdk/commerce/payment-providers.
+class CommercePaymentProvider {
+  final String providerCode;
+  final String displayName;
+  final bool isSandbox;
+
+  const CommercePaymentProvider({
+    required this.providerCode,
+    required this.displayName,
+    required this.isSandbox,
+  });
+
+  factory CommercePaymentProvider.fromJson(CommerceJson json) =>
+      CommercePaymentProvider(
+        providerCode: _readString(json, 'providerCode'),
+        displayName: _readString(json, 'displayName'),
+        isSandbox: _readBool(json, 'isSandbox'),
       );
 }
 

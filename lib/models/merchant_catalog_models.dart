@@ -16,13 +16,12 @@ class MerchantStoreProduct {
     this.compareAtPrice,
     this.categoryId,
     this.primaryMediaAssetId,
-    String? primaryStorageFileId,
     this.images = const [],
     this.createdAt,
     this.hasVariants = false,
     this.variantCount = 0,
     this.variantStockQuantity = 0,
-  }) : primaryStorageFileId = primaryStorageFileId ?? primaryMediaAssetId;
+  });
 
   final String id;
   final String name;
@@ -37,7 +36,6 @@ class MerchantStoreProduct {
   final bool isActive;
   final String? categoryId;
   final String? primaryMediaAssetId;
-  final String? primaryStorageFileId;
   final List<CommerceProductImage> images;
   final DateTime? createdAt;
   final bool hasVariants;
@@ -69,8 +67,7 @@ class MerchantStoreProduct {
       trackInventory: read('trackInventory') is bool ? read('trackInventory') as bool : true,
       isActive: read('isActive') is bool ? read('isActive') as bool : false,
       categoryId: optionalString('categoryId'),
-      primaryMediaAssetId: optionalString('primaryMediaAssetId') ??
-          optionalString('primaryStorageFileId'),
+      primaryMediaAssetId: optionalString('primaryMediaAssetId'),
       images: read('images') is List
           ? (read('images') as List).whereType<Map>().map((item) =>
               CommerceProductImage.fromJson(

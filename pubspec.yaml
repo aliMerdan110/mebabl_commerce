@@ -1,6 +1,6 @@
 name: mebabl_commerce
-description: Commerce SDK for Mebabl Platform.
-version: 2.0.2
+description: Commerce SDK for Babilo Platform.
+version: 3.0.0
 
 repository: https://github.com/aliMerdan110/mebabl_commerce
 
@@ -8,7 +8,6 @@ environment:
   sdk: ">=3.8.0 <4.0.0"
 
 dependencies:
-  dio: ^5.11.1
   mebabl_core: ^1.4.0
 
 dev_dependencies:

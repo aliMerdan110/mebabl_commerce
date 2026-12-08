@@ -1,1 +1,7 @@
-lib/models/purchase.dart
+Removed in Commerce SDK 3.0.0 (the backend does not expose these contracts):
+- lib/models/purchase.dart
+
+No POST /api/sdk/commerce/orders endpoint exists. Create merchant commerce orders
+only through checkout(), then start online payment through createPaymentSession().
+Product gallery APIs accept Media V1 mediaAssetId only; Storage StoredFile IDs are
+not interchangeable with MediaAsset IDs.

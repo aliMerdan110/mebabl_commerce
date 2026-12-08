@@ -1,9 +1,9 @@
-# Mebabl Commerce SDK for Flutter
+# Babilo Commerce SDK for Flutter
 
-`mebabl_commerce` is the Flutter SDK for the Babilo Commerce API. Version `1.6.0` completes the Media V1 product-gallery contract, exposes server-calculated store permissions, and corrects store status and image attachment HTTP contracts. Versions `1.5.0` and `1.4.0` align Project Account identity, merchant verification and independent delivery-driver onboarding; `1.3.0` aligned the main storefront, checkout, payments, shipping, reviews, returns, merchant operations, Marketplace and analytics APIs.
+`mebabl_commerce` provides commerce catalog, merchant, checkout, order, payment, fulfilment and marketplace operations. Version `4.0.0` removes duplicate media APIs and delegates all media upload, processing, delivery and deletion to `mebabl_storage`. It requires `mebabl_core ^1.4.0`.
 
 - Package: `mebabl_commerce`
-- Version: `1.6.0`
+- Version: `4.0.0`
 - Dart SDK: `>=3.8.0 <4.0.0`
 - Core dependency: `mebabl_core: ^1.4.0`
 - License: see `LICENSE`
@@ -12,13 +12,9 @@
 
 The SDK includes authenticated Application User methods for merchant verification submission/status, delivery-driver application/status/availability, store driver lookup, shipment assignment, assignment acceptance/rejection/cancellation, and active store assignment listing. Driver assignment uses the existing Commerce shipment lifecycle; it does not replace `ShippingCarriers` or create a second shipment model.
 
-Required private Storage paths (extend the Project's existing active Storage Security Rules; do not replace existing social rules):
+The current backend still exposes legacy `StoredFileId` contracts for merchant verification, driver documents, review attachments, shipment labels and delivery evidence. These endpoints have not yet been migrated to Project Media and cannot receive `MediaAssetId` values. Keep these operations isolated until the backend contract is unified; do not create a second upload implementation in Commerce.
 
-- `commerce/merchant-verification/**`
-- `commerce/driver-verification/**`
-- `commerce/delivery-proofs/**`
-
-The UI overlay supplied with this release selects image files only. Backend and SDK accept private PDF/JPEG/PNG/WebP evidence up to 10 MB. Use a document picker in clients that need PDF uploads. Driver availability and dispatch v1 are application-wide; regional/zone eligibility and automatic nearest-driver matching are not included.
+Driver availability and dispatch v1 are application-wide; regional/zone eligibility and automatic nearest-driver matching are not included.
 
 
 ## Authentication and trust boundaries
@@ -60,7 +56,7 @@ The SDK routes and request shapes are aligned with the current `SdkCommerce*Cont
 - Payment-session, refund and return-refund idempotency keys are limited to 100 characters by the backend. Refund reasons are limited to 500 characters. Return requests require `Refund` or `Exchange`, a 3–300-character request reason, 1–50 distinct order lines, quantities from 1–1000, 300-character line reasons, and 1000-character customer notes. Shipping zone and rate names are limited to 120 characters; a zone accepts up to 100 country codes.
 - Shipment creation sends `merchantOrderId`, `carrierId` or `carrierName`, `weightGrams` and `scheduledDeliveryAtUtc` using the actual `CreateShipmentCommand` payload.
 - Tax rules created from the User SDK must include `merchantStoreId`. Platform-wide tax governance remains a Developer Console operation.
-- Review attachments send exactly `storedFileId` and `mediaType`; `mediaType` is `Image` or `Video`. Files must already be uploaded and owned by the current user.
+- Review attachments still use the backend's legacy `storedFileId` and `mediaType` contract. This is a remaining backend migration item; Media V1 asset IDs are not accepted by this route yet.
 - Carrier webhooks are server-to-server only. The mobile SDK does not expose webhook ingestion or Developer Console carrier-secret rotation.
 - The PDF helper returns a protected endpoint only. It does not claim to download PDF bytes because the Core HTTP surface used here does not expose a documented binary response mode.
 
@@ -142,7 +138,7 @@ final posterUrl = commerce.getProductVideoPosterUrl(
 );
 ```
 
-Images use `getProductImageUrl(productId:, storageFileId:)`. Product image and video content endpoints return media content and support server-side access checks/range delivery as described by the backend.
+Product gallery images use Media V1 `mediaAssetId` values and `getProductImageContentUrl(productId:, mediaAssetId:)`. Upload through `MebablStorageService` from `mebabl_storage`, wait until the asset is `Ready`, then attach its `mediaAssetId`. Commerce does not upload or process files. Store logos/banners and review attachments still use legacy backend `StoredFileId` contracts and are not yet part of Project Media.
 
 ## Cart, order and payment
 
@@ -155,12 +151,16 @@ final updatedCart = await commerce.addToCart(
   quantity: 2,
 );
 
-final order = await commerce.createOrder();
+final orderId = await commerce.checkout(
+  addressId: addressId,
+  paymentMethod: 'CashOnDelivery',
+  idempotencyKey: checkoutKey,
+);
 
 // An order is not a paid order. Choose a provider explicitly and use a
 // persistent unique idempotency key for this checkout attempt.
 final session = await commerce.createPaymentSession(
-  orderId: order.id,
+  orderId: orderId,
   provider: 'YOUR_ENABLED_PROVIDER_CODE',
   idempotencyKey: checkoutAttemptId,
 );
@@ -170,9 +170,9 @@ if (session.checkoutUrl != null) {
 }
 ```
 
-Do not treat `createOrder()` or a created payment session as successful payment. Wait for the backend/provider-confirmed payment status. Keep the same idempotency key when retrying the same logical payment-session request.
+Do not treat checkout completion or a created payment session as successful payment. Wait for the backend/provider-confirmed payment status. Keep the same idempotency key when retrying the same logical payment-session request.
 
-The deprecated `purchase(orderId)` method remains only for source compatibility. It throws `UnsupportedError` because the current payment API requires an explicit provider and idempotency key. Use `createPaymentSession()`.
+The SDK intentionally exposes no `purchase()` shortcut. A payment attempt is provider-specific and must be created with `createPaymentSession()` after checkout. The backend/provider status remains the only source of truth for payment success.
 
 ## Refunds, returns and exchanges
 
@@ -200,7 +200,7 @@ The shipping methods match the current SDK routes:
 - `rescheduleShipment`, `failShipment`
 - `createDeliveryOtp`, `completeShipmentDelivery`
 
-A shipment can be created only for an eligible merchant order and a user with the required store permission. Delivery proof requires the corresponding `delivery.proof` permission and valid proof material. Photo/signature fields must reference StoredFile IDs already uploaded through the authorized Storage/Media flow. Do not put a carrier webhook token into the mobile application. Carrier webhooks are server-to-server requests to `/api/webhooks/shipping/{carrierId}/events` and are not exposed as a Flutter SDK method.
+A shipment can be created only for an eligible merchant order and a user with the required store permission. Delivery proof requires the corresponding `delivery.proof` permission and valid proof material. Photo/signature fields still require legacy `StoredFileId` values; the current `mebabl_storage` package does not create these legacy records, so this flow awaits backend migration to Project Media. Do not put a carrier webhook token into the mobile application. Carrier webhooks are server-to-server requests to `/api/webhooks/shipping/{carrierId}/events` and are not exposed as a Flutter SDK method.
 
 ## Taxes, invoices and credit notes
 
@@ -236,7 +236,7 @@ final reviews = await commerce.getProductReviews(
 final statistics = await commerce.getProductReviewStatistics(product.id);
 ```
 
-The backend verifies purchase eligibility, duplicate review constraints, media ownership and moderation permissions. For attachments prefer `mediaInputs: [CommerceReviewMediaInput(storedFileId: ..., mediaType: 'Image')]`; accepted `mediaType` values are exactly `Image` or `Video`. Attachments must first be uploaded using the authorized Storage/Media SDK. The legacy `media` JSON parameter remains supported and is now validated against the same wire contract. Reply and moderation methods are not a bypass for merchant roles.
+The backend verifies purchase eligibility, duplicate review constraints, media ownership and moderation permissions. For attachments use `mediaInputs: [CommerceReviewMediaInput(storedFileId: ..., mediaType: 'Image')]`; accepted `mediaType` values are exactly `Image` or `Video`. This route still requires a legacy StoredFile ID and cannot consume a MediaAsset ID until the backend contract is migrated. The current `mebabl_storage` package does not create StoredFile records. The legacy `media` JSON parameter remains supported and is validated against the same wire contract. Reply and moderation methods are not a bypass for merchant roles.
 
 ## Merchant operations
 
@@ -300,7 +300,7 @@ Application-wide Marketplace settings, review/listing moderation and platform co
 
 ## Compatibility
 
-Version `1.5.0` requires `mebabl_core ^1.4.0` and exposes the current authenticated customer and merchant Commerce SDK routes from the supplied Phase 1–27 backend source. Developer Console routes under `/api/projects/**` and `/api/developers/**` are deliberately outside this SDK because they require Developer authentication.
+Version `3.0.0` requires `mebabl_core ^1.4.0` and aligns the customer and merchant Commerce SDK with the Project-scoped backend contracts in the Phase 42 source. Developer Console routes under `/api/projects/**` and `/api/developers/**` are deliberately outside this SDK because they require Developer authentication.
 
 For the API/DTO contract, consult the backend source and the version's `CHANGELOG.md`.
 
@@ -309,8 +309,7 @@ For the API/DTO contract, consult the backend source and the version's `CHANGELO
 
 The normal cart operations (`getCart`, `addToCart`, `updateCartItem`, and
 `removeCartItem`) continue to use the existing cart endpoints. For products
-owned by merchant stores, finalize the cart with `checkout`, not the legacy
-`createOrder()` method. The backend creates one parent order and a separate
+owned by merchant stores, finalize the cart with `checkout()`, which is the only marketplace order-creation endpoint. The backend creates one parent order and a separate
 merchant fulfillment order for each seller.
 
 ```dart
@@ -379,24 +378,32 @@ await commerce.submitProductListing(
 
 ### Product images
 
-Upload the image with `MebablStorageService` using the authenticated User session and the Project's published Storage Rules. Then attach the returned `StoredFile.id` through Commerce:
+Upload and process the image only through `mebabl_storage`. Commerce owns the product-gallery relationship, not the file lifecycle:
 
 ```dart
-final stored = await storage.uploadFile(
+import 'package:mebabl_storage/mebabl_storage.dart';
+
+final storage = MebablStorageService(core: core);
+final uploaded = await storage.uploadFile(
   filePath: image.path,
-  path: 'commerce/products/$storeId',
-  contentType: 'image/jpeg',
+  visibility: MebablMediaVisibility.private,
 );
+
+// Query Storage until the backend reports Ready.
+final media = await storage.getMedia(mediaId: uploaded.id);
+if (!media.isReady) {
+  throw StateError('Media is not ready yet: ${media.status.name}');
+}
 
 final imageLinkId = await commerce.attachMerchantProductImage(
   storeId: storeId,
   productId: productId,
-  storageFileId: stored.id,
-  order: 0,
+  mediaAssetId: media.id,
+  sortOrder: 0,
 );
 ```
 
-Removing a product-image link is separate from deleting the underlying Storage object. Use `removeMerchantProductImage` for the Commerce relation and use Storage deletion only when the file is no longer referenced. The public image endpoint is `getProductImageUrl` and only serves images while the product and store remain eligible.
+Use `removeMerchantProductImage` to remove the gallery relationship. This does not delete the shared MediaAsset. Delete the file separately through `storage.deleteMedia(mediaId: media.id)` only after every resource reference has been removed. The backend rejects deletion while a reference remains. Product image content uses `getProductImageContentUrl(productId:, mediaAssetId:)` and is authorized against the published product/store.
 
 ### Product options and variants
 
@@ -431,17 +438,17 @@ final variantId = await commerce.createMerchantProductVariant(
 );
 ```
 
-The SDK also provides option-value editing/removal, variant update/archive, variant-level inventory adjustments/tracking, product-level inventory adjustments and inventory-movement history. The backend owns all constraints: option combinations, SKU uniqueness, stock non-negativity, historical preservation and variant-aware checkout.
+The SDK also provides option-value editing/removal, variant update/archive, variant-level inventory adjustments/tracking, product-level inventory adjustments and inventory-movement history. Inventory adjustments require a caller-generated idempotency key (up to 160 characters); product and variant adjustments use the backend-specific quantity, reason and note limits. The backend owns all constraints: option combinations, SKU uniqueness, stock non-negativity, historical preservation and variant-aware checkout.
 
 ### Product videos
 
-Commerce owns the product-to-video link and Media V1 owns file processing. Upload a **Private** product video with `uploadMerchantProductVideo(...)` (the product-scoped endpoint first verifies store catalog permission), then use `MebablMediaService(core: core).get(mediaId: upload.mediaAssetId)` to check that the returned asset status is `Ready` before calling `attachMerchantProductVideo`. The backend enforces a 100 MB upload cap, 30-second duration limit, media ownership and a five-video limit. Do not upload product videos as ordinary StoredFile objects.
+Upload a private video through `MebablStorageService`, then query its state with `storage.getMedia(mediaId: ...)`. Once it is `Ready`, attach its `mediaAssetId` with `attachMerchantProductVideo`. The backend enforces the 100 MB upload cap, 30-second duration limit, media ownership and five-video limit. Use `removeMerchantProductVideo` to remove only the product link; delete the MediaAsset through Storage only when it has no remaining references.
 
-The Commerce SDK provides `getMerchantProductVideos`, `attachMerchantProductVideo`, `updateMerchantProductVideo` and `removeMerchantProductVideo`; use Media SDK for upload and readiness polling.
+The Commerce SDK provides `getMerchantProductVideos`, `attachMerchantProductVideo`, `updateMerchantProductVideo` and `removeMerchantProductVideo`.
 
 ## Customer and merchant order lifecycle (SDK 1.3.0)
 
-The SDK exposes customer order history/tracking/cancellation/delivery confirmation and merchant order listing/details/status, shipment creation, courier shipment listing/status, delivery proof and cash-on-delivery collection. Marketplace products must be purchased with `checkout()` rather than deprecated `createOrder()`.
+The SDK exposes customer order history/tracking/cancellation/delivery confirmation and merchant order listing/details/status, shipment creation, courier shipment listing/status, delivery proof (including per-shipment COD collection amount) and cash-on-delivery reconciliation. Marketplace orders are created only with `checkout()`. There is no separate `createOrder()` endpoint in the backend contract.
 
 ```dart
 final addresses = await commerce.getCustomerAddresses();
@@ -462,11 +469,11 @@ final merchantOrders = await commerce.getMerchantOrders(
 
 The SDK covers customer/merchant operations exposed by `SdkCommerce*Controller` endpoints. Developer-only operations such as Marketplace-wide settings, global listing moderation, commission governance and Developer Console analytics are intentionally excluded. They require Developer JWT and belong in the Console, not in a Flutter client.
 
-The following endpoints use `PATCH` in the backend while `MebablCore` intentionally exposes `PUT` rather than `PATCH`: store status and merchant promotion status. Apply the included backend compatibility patch, which adds `PUT` aliases to those same controller actions while retaining the existing `PATCH` routes. No command handler or database schema changes are needed.
+The SDK uses the HTTP verbs declared by the backend, including `PATCH` for store and promotion status. `mebabl_core 1.4.0` exposes a native `patch()` method; no backend compatibility alias is required.
 
 ## Merchant verification and driver network (1.4.0)
 
-Before creating a store, submit a merchant verification request and attach private Storage file IDs. The backend validates the files, routes the request to the Developer Console moderation endpoints, and only permits `createMerchantStore` after the request is `Approved`. A selected “Merchant” registration path is never treated as verification.
+Before creating a store, submit a merchant verification request and attach the private Storage file IDs required by the current backend contract. This endpoint still uses legacy `StoredFileId`; it is not yet integrated with Project Media. The backend routes the request to Developer Console moderation and permits `createMerchantStore` only after approval. A selected “Merchant” registration path is never treated as verification.
 
 ```dart
 final verificationId = await commerce.submitMerchantVerification(
@@ -489,11 +496,11 @@ final status = await commerce.getMyMerchantVerification();
 // Call createMerchantStore only after status?.isApproved == true.
 ```
 
-For companies, include `BusinessRegistration`. For drivers, submit `Identity`; cars and motorcycles also require `DriverLicense` and `VehicleRegistration`, a plate number, and a valid license expiry. Documents must first be uploaded as private Storage files by the current user.
+For companies, include `BusinessRegistration`. For drivers, submit `Identity`; cars and motorcycles also require `DriverLicense` and `VehicleRegistration`, a plate number, and a valid license expiry. The document upload flow remains a backend migration item because these DTOs still require `StoredFileId`.
 
 Approved drivers can set `Available`/`Offline`, view assignments, and accept or reject assignment offers. Merchants can list currently available drivers for a store and issue an assignment for a shipment. After acceptance, the existing shipment status and delivery-proof methods remain the source of truth.
 
-Storage security rules must allow authenticated uploads under the Project's active rule document for `commerce/merchant-verification/**` and `commerce/driver-verification/**` in the actual bucket. Keep verification documents private; do not broaden public read access.
+Do not pass Project Media IDs to these legacy document fields. Migrate the backend request/response contracts to `MediaAssetId` before replacing this flow.
 
 
 ## Project Account identifiers (1.5.0)
@@ -502,9 +509,11 @@ Merchant team membership is assigned to a Project `Account`, not to an Applicati
 
 Shipment creation accepts `assignedCourierAccountId` for Project-scoped courier identity. The deprecated `assignedCourierUserId` option is retained only for compatibility with older Application-projection callers. Prefer `assignedCourierAccountId` for new code.
 
-## Product media and store permissions (v1.6.0)
+## Product media and store permissions (4.0.0)
 
-Product media uses **Media V1 `mediaAssetId` values**, not Storage `StoredFile` IDs. The SDK provides `uploadMerchantProductImage` and `uploadMerchantProductVideo` as product-scoped multipart operations; the backend checks store/catalog access, media signatures, size and quota. Wait for the returned Media V1 asset status to become `Ready` (use `MebablMediaService(core: core).get(mediaId: upload.mediaAssetId)`), then call `attachMerchantProductImage(mediaAssetId: ...)` or `attachMerchantProductVideo(mediaAssetId: ...)`. Use `getMerchantProductImages`, `updateMerchantProductImage` and `removeMerchantProductImage` to manage the gallery. Call `getMyStoreAccess(storeId)` to obtain the permission map calculated by the same backend rules that protect merchant operations. Storefront `Product.images` and merchant product `images` expose typed `CommerceProductImage` values, including the `mediaAssetId` and backend content URLs.
+All file operations belong to `mebabl_storage`. Commerce accepts only Media V1 `mediaAssetId` values when linking product images and videos. The product upload methods and duplicate MediaAsset models have been removed from Commerce. Use `MebablStorageService.uploadFile`, `getMedia` and `deleteMedia`; use Commerce `attach*`, `update*` and `remove*` methods for product relationships. Removing a relationship never deletes the shared asset. Storefront `Product.images` and merchant product `images` expose typed `CommerceProductImage` values, including the `mediaAssetId` and backend content URLs.
+
+The current backend still has `StoredFileId` fields for review media, merchant/driver verification, shipment labels and delivery evidence. Those specific flows are not yet migrated to Project Media and must not be supplied with MediaAsset IDs.
 
 `getMyStoreAccess(storeId)` returns the effective server-calculated role, membership state and permission flags. Use `access.can('inventory.manage')` and similar checks to shape the UI, but keep the backend as the authority for every operation. `setMerchantStoreStatus` uses the API's `PATCH` contract.
 

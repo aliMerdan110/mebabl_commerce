@@ -1,7 +1,8 @@
-/// A review attachment already uploaded through the authenticated Storage/Media SDK.
+/// Legacy review attachment contract still required by the current Commerce API.
 ///
-/// The backend verifies ownership and checks that the stored content type
-/// matches [mediaType]; this model never uploads a file itself.
+/// The backend currently expects a StoredFileId. The unified Media SDK creates
+/// MediaAsset IDs, so this input cannot yet be populated from mebabl_storage
+/// until the backend review endpoint is migrated to MediaAssetId.
 class CommerceReviewMediaInput {
   final String storedFileId;
   final String mediaType;

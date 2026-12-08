@@ -1,3 +1,40 @@
+# Changelog
+
+## 3.0.0 - Unified Project Media integration
+
+- Removed Commerce-owned multipart media uploads; upload, processing, delivery and file deletion now belong to `mebabl_storage`.
+- Removed duplicated Commerce MediaAsset/variant models and the duplicate media-details request.
+- Removed unused `purchase.dart` and `product_media.dart` models.
+- Removed the direct `dio` dependency from Commerce.
+- Product image/video APIs now manage only MediaAsset references; unlinking a product image/video does not delete the shared asset.
+- Documented remaining backend `StoredFileId` contracts that still require migration before full Project Media coverage.
+
+## 2.0.2 - Backend contract alignment
+
+### Breaking contract cleanup
+
+- Removed `createOrder()` because the backend has no `POST /api/sdk/commerce/orders`; the only marketplace order-creation path is `checkout()`.
+- Removed the legacy `purchase()` stub and `Purchase` model. Payment is a distinct lifecycle: checkout creates the order, then `createPaymentSession()` starts a provider attempt.
+- Removed Storage-file aliases from the product gallery. Product/variant images now use only Media V1 `mediaAssetId`; review attachments and store branding remain separate Storage resources.
+- Removed `storageFileId` and `order` aliases from `attachMerchantProductImage`; use `mediaAssetId` and `sortOrder`.
+
+### Contract correctness
+
+- Centralized Commerce API roots and the main catalog, cart, checkout, address, order, shipment, media and product-gallery resource paths in `CommerceApiRoutes`.
+- `getPaymentProviders()` now returns typed `CommercePaymentProvider` values matching `{ providerCode, displayName, isSandbox }`.
+- Customer order history/tracking, merchant order list/details, and assigned delivery tasks now return typed DTOs matching the backend records.
+- Corrected promotion status mutation to use the backend `PATCH` action.
+- Inventory adjustments now require caller-supplied idempotency keys, validate the backend limits (160 characters), enforce per-operation quantity/reason/note bounds, and send the key on every write.
+- Added a typed Media V1 asset-details model and `getMediaAsset()` so clients can check asynchronous processing readiness without depending on a non-existent Media SDK package.
+- Added tests for numeric Media V1 enum serialization used by the current backend.
+- Delivery proof now validates required evidence against the selected proof type and sends the COD amount collected for the individual shipment; receipt-reference validation matches the backend limit.
+- Updated examples and tests to use the actual Media V1 gallery contract.
+
+### Compatibility
+
+- Major version bump is intentional because unsupported/deceptive API methods and Storage-ID aliases were removed.
+- No backend change or migration is required for this SDK alignment.
+
 ## 2.0.2
 
 - Added typed, server-authoritative `getMyStoreAccess()` permissions discovery.
@@ -21,8 +58,6 @@
 - Added independent delivery-driver application, availability, assignment offers and responses.
 - Added typed verification and driver models.
 - Store creation remains backend-gated and requires an approved merchant verification.
-
-# Changelog
 
 ## 1.3.0
 

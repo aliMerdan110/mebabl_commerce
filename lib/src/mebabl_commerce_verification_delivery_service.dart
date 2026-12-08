@@ -1,14 +1,13 @@
 import 'package:mebabl_core/mebabl_core.dart';
 import 'package:mebabl_commerce/models/commerce_advanced_models.dart';
 import 'package:mebabl_commerce/models/commerce_verification_delivery_models.dart';
+import 'package:mebabl_commerce/src/commerce_api_routes.dart';
 import 'package:mebabl_commerce/src/mebabl_commerce_service.dart';
 
 /// Merchant verification and independent delivery-driver operations.
 /// All commands use the authenticated Application User JWT; approval and
 /// shipment assignment are always enforced by the backend.
 extension MebablCommerceVerificationDeliveryService on MebablCommerceService {
-  static const String _path = '/api/sdk/commerce';
-
   Future<String> submitMerchantVerification({
     required String businessType,
     required String businessName,
@@ -40,7 +39,7 @@ extension MebablCommerceVerificationDeliveryService on MebablCommerceService {
       throw ArgumentError('Verification documents or country code do not meet requirements.');
     }
     final response = await core.http.post(
-      '$_path/merchant-verification/apply',
+      CommerceApiRoutes.merchantVerificationApply,
       data: {
         'businessType': type,
         'businessName': businessName.trim(),
@@ -64,7 +63,7 @@ extension MebablCommerceVerificationDeliveryService on MebablCommerceService {
 
   Future<MerchantVerificationProfile?> getMyMerchantVerification() async {
     final response = await core.http.get(
-      '$_path/merchant-verification/mine',
+      CommerceApiRoutes.merchantVerificationMine,
       authMode: MebablAuthMode.user,
     );
     if (response.data == null) return null;
@@ -97,7 +96,7 @@ extension MebablCommerceVerificationDeliveryService on MebablCommerceService {
       throw ArgumentError('Cars and motorcycles require a valid license and vehicle-registration document.');
     }
     final response = await core.http.post(
-      '$_path/drivers/apply',
+      CommerceApiRoutes.deliveryDriverApply,
       data: {
         'fullName': fullName.trim(),
         'phone': phone.trim(),
@@ -113,7 +112,7 @@ extension MebablCommerceVerificationDeliveryService on MebablCommerceService {
   }
 
   Future<DeliveryDriverProfile?> getMyDeliveryDriver() async {
-    final response = await core.http.get('$_path/drivers/mine', authMode: MebablAuthMode.user);
+    final response = await core.http.get(CommerceApiRoutes.deliveryDriverMine, authMode: MebablAuthMode.user);
     if (response.data == null) return null;
     return DeliveryDriverProfile.fromJson(
       commerceJsonMap(response.data, label: 'Delivery driver profile'),
@@ -126,7 +125,7 @@ extension MebablCommerceVerificationDeliveryService on MebablCommerceService {
       throw ArgumentError.value(status, 'status', 'Expected Available or Offline.');
     }
     await core.http.put(
-      '$_path/drivers/availability',
+      CommerceApiRoutes.deliveryDriverAvailability,
       data: {'availabilityStatus': normalized},
       authMode: MebablAuthMode.user,
     );
@@ -135,7 +134,7 @@ extension MebablCommerceVerificationDeliveryService on MebablCommerceService {
   Future<List<AvailableDeliveryDriver>> getAvailableDeliveryDrivers(String storeId) async {
     _requireId(storeId, 'storeId');
     final response = await core.http.get(
-      '$_path/stores/${Uri.encodeComponent(storeId)}/available-drivers',
+      CommerceApiRoutes.storeAvailableDrivers(storeId),
       authMode: MebablAuthMode.user,
     );
     return commerceJsonList(response.data, label: 'Available delivery drivers')
@@ -154,7 +153,7 @@ extension MebablCommerceVerificationDeliveryService on MebablCommerceService {
       throw ArgumentError('Page must be positive and pageSize must be between 1 and 100.');
     }
     final response = await core.http.get(
-      '$_path/stores/${Uri.encodeComponent(storeId)}/delivery-assignments',
+      CommerceApiRoutes.storeDeliveryAssignments(storeId),
       queryParameters: {'page': page, 'pageSize': pageSize},
       authMode: MebablAuthMode.user,
     );
@@ -171,7 +170,7 @@ extension MebablCommerceVerificationDeliveryService on MebablCommerceService {
     _requireId(shipmentId, 'shipmentId');
     _requireId(deliveryDriverId, 'deliveryDriverId');
     final response = await core.http.post(
-      '$_path/shipments/${Uri.encodeComponent(shipmentId)}/driver-assignment',
+      CommerceApiRoutes.shipmentDriverAssignment(shipmentId),
       data: {'deliveryDriverId': deliveryDriverId, 'notes': _optional(notes)},
       authMode: MebablAuthMode.user,
     );
@@ -189,7 +188,7 @@ extension MebablCommerceVerificationDeliveryService on MebablCommerceService {
       throw ArgumentError.value(reason, 'reason', 'Must not exceed 500 characters.');
     }
     await core.http.post(
-      '$_path/shipments/${Uri.encodeComponent(shipmentId)}/driver-assignment/${Uri.encodeComponent(assignmentId)}/cancel',
+      CommerceApiRoutes.cancelShipmentDriverAssignment(shipmentId, assignmentId),
       data: {'reason': _optional(reason)},
       authMode: MebablAuthMode.user,
     );
@@ -203,7 +202,7 @@ extension MebablCommerceVerificationDeliveryService on MebablCommerceService {
       throw ArgumentError('Page must be positive and pageSize must be between 1 and 100.');
     }
     final response = await core.http.get(
-      '$_path/drivers/assignments',
+      CommerceApiRoutes.myDeliveryAssignments,
       queryParameters: {'page': page, 'pageSize': pageSize},
       authMode: MebablAuthMode.user,
     );
@@ -222,7 +221,7 @@ extension MebablCommerceVerificationDeliveryService on MebablCommerceService {
       throw ArgumentError.value(decision, 'decision', 'Expected Accept or Reject.');
     }
     await core.http.post(
-      '$_path/drivers/assignments/${Uri.encodeComponent(assignmentId)}/respond',
+      CommerceApiRoutes.respondToDeliveryAssignment(assignmentId),
       data: {'decision': normalized},
       authMode: MebablAuthMode.user,
     );

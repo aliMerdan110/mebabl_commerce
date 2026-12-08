@@ -59,7 +59,10 @@ void main() {
         'stockQuantity': 10,
         'trackInventory': true,
         'weightGrams': 180,
-        'imageStorageFileIds': ['image-1', 'image-2'],
+        'images': [
+          {'id': 'image-link-1', 'productId': 'product-1', 'mediaAssetId': 'media-1', 'sortOrder': 0},
+          {'id': 'image-link-2', 'productId': 'product-1', 'mediaAssetId': 'media-2', 'sortOrder': 1},
+        ],
         'hasVariants': true,
         'variantCount': 3,
         'priceRangeMax': 1600,
@@ -69,8 +72,7 @@ void main() {
       expect(product.storeName, 'Babilo Store');
       expect(product.price, 1250.5);
       expect(product.hasVariants, isTrue);
-      expect(product.imageMediaAssetIds, ['image-1', 'image-2']);
-      expect(product.imageMediaAssetIds, ['image-1', 'image-2']);
+      expect(product.imageMediaAssetIds, ['media-1', 'media-2']);
       expect(product.createdAt.millisecondsSinceEpoch, 0);
     });
 
@@ -167,19 +169,6 @@ void main() {
       expect(order.status, 'Pending');
     });
 
-    test('Purchase legacy model remains parseable', () {
-      final purchase = Purchase.fromJson({
-        'id': 'purchase-1',
-        'orderId': 'order-1',
-        'amount': 2000,
-        'currency': 'IQD',
-        'status': 'Completed',
-        'createdAt': '2026-09-19T10:00:00Z',
-      });
-
-      expect(purchase.orderId, 'order-1');
-      expect(purchase.status, 'Completed');
-    });
   });
 
 
@@ -217,7 +206,9 @@ void main() {
                 'value': '128 GB',
               },
             ],
-            'imageStorageFileIds': ['file-1'],
+            'images': [
+              {'id': 'image-link-1', 'productId': 'product-1', 'mediaAssetId': 'media-1', 'sortOrder': 0},
+            ],
           },
         ],
       });
@@ -478,21 +469,6 @@ void main() {
       expect(access.can('unknown.permission'), isFalse);
     });
 
-    test('parses product-specific Media V1 upload responses', () {
-      final result = CommerceMediaUploadResult.fromJson({
-        'mediaAssetId': 'asset-upload-1',
-        'status': 'Processing',
-        'visibility': 'Private',
-        'maximumSizeBytes': 20971520,
-        'mediaDetailsUrl': '/api/sdk/media/asset-upload-1',
-        'nextStep': 'Wait for Ready',
-      });
-
-      expect(result.mediaAssetId, 'asset-upload-1');
-      expect(result.isReady, isFalse);
-      expect(result.visibility, 'Private');
-      expect(result.maximumSizeBytes, 20971520);
-    });
 
     test('parses Media V1 product image DTOs', () {
       final image = CommerceProductImage.fromJson({
@@ -563,4 +539,224 @@ void main() {
     });
   });
 
+
+  group('Backend contract DTOs', () {
+    test('payment provider response is parsed as a provider object', () {
+      final provider = CommercePaymentProvider.fromJson({
+        'providerCode': 'ExamplePay',
+        'displayName': 'Example Pay',
+        'isSandbox': true,
+      });
+      expect(provider.providerCode, 'ExamplePay');
+      expect(provider.displayName, 'Example Pay');
+      expect(provider.isSandbox, isTrue);
+    });
+
+    test('customer, merchant and courier order DTOs match backend records', () {
+      final customerOrder = CustomerCommerceOrder.fromJson({
+        'id': 'order-1',
+        'orderNumber': 'B-1002',
+        'status': 'Processing',
+        'paymentStatus': 'Pending',
+        'fulfillmentStatus': 'Processing',
+        'discountAmount': 500,
+        'discountCode': 'SAVE',
+        'totalAmount': 9500,
+        'currency': 'IQD',
+        'createdAt': '2026-12-08T00:00:00Z',
+        'merchantOrders': [
+          {
+            'id': 'merchant-order-1',
+            'storeId': 'store-1',
+            'storeName': 'Store',
+            'status': 'Accepted',
+            'discountAmount': 500,
+            'totalAmount': 9500,
+            'currency': 'IQD',
+          },
+        ],
+      });
+      final merchantSummary = MerchantOrderSummary.fromJson({
+        'id': 'merchant-order-1',
+        'orderId': 'order-1',
+        'orderNumber': 'B-1002',
+        'storeId': 'store-1',
+        'storeName': 'Store',
+        'status': 'Accepted',
+        'subtotal': 10000,
+        'shippingAmount': 0,
+        'discountAmount': 500,
+        'totalAmount': 9500,
+        'currency': 'IQD',
+        'customerName': 'Customer',
+        'customerPhone': '+9647000000000',
+        'deliveryCity': 'Najaf',
+        'itemCount': 2,
+        'createdAt': '2026-12-08T00:00:00Z',
+      });
+      final merchantDetails = MerchantOrderDetails.fromJson({
+        'id': 'merchant-order-1',
+        'orderId': 'order-1',
+        'orderNumber': 'B-1002',
+        'storeId': 'store-1',
+        'storeName': 'Store',
+        'status': 'Accepted',
+        'currency': 'IQD',
+        'subtotal': 10000,
+        'shippingAmount': 0,
+        'discountAmount': 500,
+        'totalAmount': 9500,
+        'customerName': 'Customer',
+        'customerPhone': '+9647000000000',
+        'addressLine1': 'Main Street',
+        'city': 'Najaf',
+        'country': 'Iraq',
+        'items': [
+          {
+            'productId': 'product-1',
+            'productName': 'Phone',
+            'quantity': 2,
+            'unitPrice': 5000,
+            'totalPrice': 10000,
+            'discountAmount': 500,
+          },
+        ],
+        'shipments': [],
+      });
+      final courierTask = AssignedDeliveryTask.fromJson({
+        'shipmentId': 'shipment-1',
+        'merchantOrderId': 'merchant-order-1',
+        'orderId': 'order-1',
+        'orderNumber': 'B-1002',
+        'storeId': 'store-1',
+        'storeName': 'Store',
+        'carrier': 'Babilo Courier',
+        'shipmentStatus': 'OutForDelivery',
+        'amountDue': 9500,
+        'currency': 'IQD',
+        'recipientName': 'Customer',
+        'recipientPhone': '+9647000000000',
+        'addressLine1': 'Main Street',
+        'city': 'Najaf',
+        'country': 'Iraq',
+        'items': [],
+      });
+
+      expect(customerOrder.merchantOrders.single.storeId, 'store-1');
+      expect(merchantSummary.itemCount, 2);
+      expect(merchantDetails.items.single.productName, 'Phone');
+      expect(courierTask.shipmentStatus, 'OutForDelivery');
+    });
+
+    test('customer order tracking parses merchant shipments and history', () {
+      final tracking = CommerceOrderTracking.fromJson({
+        'id': 'order-1',
+        'orderNumber': 'B-1001',
+        'status': 'Shipped',
+        'paymentStatus': 'Paid',
+        'fulfillmentStatus': 'Shipped',
+        'subtotal': 1000,
+        'shippingAmount': 100,
+        'discountAmount': 50,
+        'totalAmount': 1050,
+        'currency': 'IQD',
+        'createdAt': '2026-12-07T10:00:00Z',
+        'merchantOrders': [
+          {
+            'id': 'merchant-order-1',
+            'storeId': 'store-1',
+            'storeName': 'Store',
+            'status': 'Shipped',
+            'subtotal': 1000,
+            'shippingAmount': 100,
+            'discountAmount': 50,
+            'totalAmount': 1050,
+            'shipments': [
+              {'id': 'shipment-1', 'carrier': 'Carrier', 'status': 'InTransit'},
+            ],
+          },
+        ],
+        'history': [
+          {
+            'id': 'event-1',
+            'entityType': 'Order',
+            'fromStatus': 'Pending',
+            'toStatus': 'Shipped',
+            'actorRole': 'Merchant',
+            'createdAt': '2026-12-07T11:00:00Z',
+          },
+        ],
+      });
+      expect(tracking.merchantOrders.single.shipments.single.id, 'shipment-1');
+      expect(tracking.history.single.toStatus, 'Shipped');
+    });
+
+    test('product gallery accepts only Media V1 identifiers', () {
+      final product = Product.fromJson({
+        'id': 'product-1',
+        'name': 'Phone',
+        'price': 100,
+        'currency': 'IQD',
+        'images': [
+          {'id': 'link-1', 'productId': 'product-1', 'mediaAssetId': 'media-1', 'sortOrder': 0},
+        ],
+      });
+      expect(product.imageMediaAssetIds, ['media-1']);
+    });
+  });
+
+
+
+
+  group('Product media relationship routes', () {
+    test('parses product image links without duplicating MediaAsset metadata', () {
+      final image = CommerceProductImage.fromJson({
+        'Id': 'image-link-1',
+        'ProductId': 'product-1',
+        'MediaAssetId': 'media-1',
+        'SortOrder': 2,
+        'Width': 1200,
+        'Height': 900,
+        'ThumbnailUrl': '/thumbnail',
+        'ContentUrl': '/content',
+        'LargeUrl': '/large',
+      });
+
+      expect(image.id, 'image-link-1');
+      expect(image.mediaAssetId, 'media-1');
+      expect(image.thumbnailUrl, '/thumbnail');
+      expect(image.contentUrl, '/content');
+      expect(image.largeUrl, '/large');
+    });
+
+    test('parses merchant product video links', () {
+      final video = MerchantProductVideo.fromJson({
+        'Id': 'video-link-1',
+        'MediaAssetId': 'media-video-1',
+        'SortOrder': 1,
+        'DurationMilliseconds': 18000,
+        'OriginalSizeBytes': 1024,
+      });
+
+      expect(video.id, 'video-link-1');
+      expect(video.mediaAssetId, 'media-video-1');
+      expect(video.durationMilliseconds, 18000);
+      expect(video.originalSizeBytes, 1024);
+    });
+
+    test('uses Commerce routes only for linking and unlinking shared MediaAssets', () {
+      expect(
+        CommerceApiRoutes.merchantProductImages('store-1', 'product-1'),
+        '/api/sdk/commerce/stores/store-1/products/product-1/images',
+      );
+      expect(
+        CommerceApiRoutes.merchantProductImage('store-1', 'product-1', 'link-1'),
+        '/api/sdk/commerce/stores/store-1/products/product-1/images/link-1',
+      );
+      expect(
+        CommerceApiRoutes.merchantProductVideos('store-1', 'product-1'),
+        '/api/sdk/commerce/stores/store-1/products/product-1/videos',
+      );
+    });
+  });
 }
