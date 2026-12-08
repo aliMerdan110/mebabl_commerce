@@ -1,6 +1,13 @@
 # Changelog
 
-## 3.0.0 - Unified Project Media integration
+## 4.0.1 - Analyzer cleanup
+
+- Removed the unused catalog route constant.
+- Replaced direct nullable map-entry guards with Dart 3.8 null-aware map values.
+- Corrected the dangling library documentation comment.
+
+
+## 4.0.0 - Unified Project Media integration
 
 - Removed Commerce-owned multipart media uploads; upload, processing, delivery and file deletion now belong to `mebabl_storage`.
 - Removed duplicated Commerce MediaAsset/variant models and the duplicate media-details request.
@@ -9,7 +16,7 @@
 - Product image/video APIs now manage only MediaAsset references; unlinking a product image/video does not delete the shared asset.
 - Documented remaining backend `StoredFileId` contracts that still require migration before full Project Media coverage.
 
-## 2.0.2 - Backend contract alignment
+## 3.0.0 - Backend contract alignment
 
 ### Breaking contract cleanup
 

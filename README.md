@@ -1,9 +1,9 @@
 # Babilo Commerce SDK for Flutter
 
-`mebabl_commerce` provides commerce catalog, merchant, checkout, order, payment, fulfilment and marketplace operations. Version `4.0.0` removes duplicate media APIs and delegates all media upload, processing, delivery and deletion to `mebabl_storage`. It requires `mebabl_core ^1.4.0`.
+`mebabl_commerce` provides commerce catalog, merchant, checkout, order, payment, fulfilment and marketplace operations. Version `4.0.1` removes duplicate media APIs and delegates all media upload, processing, delivery and deletion to `mebabl_storage`. It requires `mebabl_core ^1.4.0`.
 
 - Package: `mebabl_commerce`
-- Version: `4.0.0`
+- Version: `4.0.1`
 - Dart SDK: `>=3.8.0 <4.0.0`
 - Core dependency: `mebabl_core: ^1.4.0`
 - License: see `LICENSE`

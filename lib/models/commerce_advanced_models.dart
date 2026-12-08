@@ -1,7 +1,7 @@
-/// Typed storefront extensions and lightweight finance/shipping records.
-///
-/// The complex administrative aggregates intentionally retain their original
-/// JSON payload in `data`, so additive backend DTO fields remain forward-compatible.
+// Typed storefront extensions and lightweight finance/shipping records.
+//
+// The complex administrative aggregates intentionally retain their original
+// JSON payload in `data`, so additive backend DTO fields remain forward-compatible.
 
 typedef CommerceJson = Map<String, dynamic>;
 

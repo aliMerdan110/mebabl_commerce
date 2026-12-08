@@ -150,8 +150,7 @@ class MebablCommerceService {
         if (contactPhone != null && contactPhone.trim().isNotEmpty)
           'contactPhone': contactPhone.trim(),
         'defaultShippingFee': defaultShippingFee,
-        if (freeShippingThreshold != null)
-          'freeShippingThreshold': freeShippingThreshold,
+        'freeShippingThreshold': ?freeShippingThreshold,
       },
       authMode: MebablAuthMode.user,
     );
@@ -269,8 +268,8 @@ class MebablCommerceService {
         if (region != null && region.trim().isNotEmpty) 'region': region.trim(),
         if (postalCode != null && postalCode.trim().isNotEmpty)
           'postalCode': postalCode.trim(),
-        if (latitude != null) 'latitude': latitude,
-        if (longitude != null) 'longitude': longitude,
+        'latitude': ?latitude,
+        'longitude': ?longitude,
         'isDefault': isDefault,
       },
       authMode: MebablAuthMode.user,

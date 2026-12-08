@@ -872,7 +872,7 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       queryParameters: {
         'page': page,
         'pageSize': pageSize,
-        if (storeId != null) 'storeId': storeId,
+        'storeId': ?storeId,
       },
       authMode: MebablAuthMode.user,
     );

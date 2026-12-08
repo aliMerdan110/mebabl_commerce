@@ -15,7 +15,6 @@ import 'package:mebabl_commerce/src/mebabl_commerce_service.dart';
 /// methods to perform platform-wide administration.
 extension MebablCommerceAdvancedService on MebablCommerceService {
   static const String _commerce = CommerceApiRoutes.commerce;
-  static const String _catalog = CommerceApiRoutes.catalog;
   static const String _shipping = CommerceApiRoutes.shipping;
   static const String _finance = CommerceApiRoutes.finance;
   static const String _reviews = CommerceApiRoutes.reviews;
@@ -526,9 +525,8 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       '$_shipping/stores/${Uri.encodeComponent(storeId)}/carriers/${Uri.encodeComponent(carrierId)}',
       data: {
         'isEnabled': isEnabled,
-        if (externalAccountReference != null)
-          'externalAccountReference': externalAccountReference,
-        if (settingsJson != null) 'settingsJson': settingsJson,
+        'externalAccountReference': ?externalAccountReference,
+        'settingsJson': ?settingsJson,
       },
       authMode: MebablAuthMode.user,
     );
@@ -556,8 +554,8 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       data: {
         'name': name.trim(),
         'countryCodes': countryCodes.map((x) => x.trim().toUpperCase()).toList(),
-        if (regions != null) 'regions': regions,
-        if (cities != null) 'cities': cities,
+        'regions': ?regions,
+        'cities': ?cities,
         'priority': priority,
       },
       authMode: MebablAuthMode.user,
@@ -676,7 +674,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
           'trackingNumber': trackingNumber.trim(),
         if (trackingUrl != null && trackingUrl.trim().isNotEmpty)
           'trackingUrl': trackingUrl.trim(),
-        if (weightGrams != null) 'weightGrams': weightGrams,
+        'weightGrams': ?weightGrams,
         if (scheduledDeliveryAtUtc != null)
           'scheduledDeliveryAtUtc':
               scheduledDeliveryAtUtc.toUtc().toIso8601String(),
@@ -705,10 +703,9 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     await core.http.put(
       '$_shipping/shipments/${Uri.encodeComponent(shipmentId)}/label',
       data: {
-        if (carrierShipmentReference != null)
-          'carrierShipmentReference': carrierShipmentReference,
-        if (labelUrl != null) 'labelUrl': labelUrl,
-        if (labelStorageFileId != null) 'labelStorageFileId': labelStorageFileId,
+        'carrierShipmentReference': ?carrierShipmentReference,
+        'labelUrl': ?labelUrl,
+        'labelStorageFileId': ?labelStorageFileId,
       },
       authMode: MebablAuthMode.user,
     );
@@ -790,13 +787,11 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       data: {
         'recipientName': recipientName.trim(),
         'proofType': proofType,
-        if (otpCode != null) 'otpCode': otpCode,
-        if (evidenceStorageFileId != null)
-          'evidenceStorageFileId': evidenceStorageFileId,
-        if (signatureStorageFileId != null)
-          'signatureStorageFileId': signatureStorageFileId,
+        'otpCode': ?otpCode,
+        'evidenceStorageFileId': ?evidenceStorageFileId,
+        'signatureStorageFileId': ?signatureStorageFileId,
         'cashCollectedAmount': cashCollectedAmount,
-        if (notes != null) 'notes': notes,
+        'notes': ?notes,
       },
       authMode: MebablAuthMode.user,
     );
@@ -837,7 +832,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
         'pricesIncludeTax': pricesIncludeTax,
         if (regionCode != null) 'regionCode': regionCode.trim(),
         'merchantStoreId': merchantStoreId,
-        if (productCategoryId != null) 'productCategoryId': productCategoryId,
+        'productCategoryId': ?productCategoryId,
         'priority': priority,
         if (startsAtUtc != null) 'startsAtUtc': startsAtUtc.toUtc().toIso8601String(),
         if (endsAtUtc != null) 'endsAtUtc': endsAtUtc.toUtc().toIso8601String(),
@@ -856,7 +851,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     final response = await core.http.post(
       '$_finance/orders/${Uri.encodeComponent(orderId)}/invoices',
       data: {
-        if (merchantOrderId != null) 'merchantOrderId': merchantOrderId,
+        'merchantOrderId': ?merchantOrderId,
         if (dueAtUtc != null) 'dueAtUtc': dueAtUtc.toUtc().toIso8601String(),
       },
       authMode: MebablAuthMode.user,
@@ -936,9 +931,9 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       data: {
         'orderItemId': orderItemId,
         'rating': rating,
-        if (title != null) 'title': title,
-        if (body != null) 'body': body,
-        if (normalizedMedia != null) 'media': normalizedMedia,
+        'title': ?title,
+        'body': ?body,
+        'media': ?normalizedMedia,
       },
       authMode: MebablAuthMode.user,
     );
@@ -1134,8 +1129,8 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       data: {
         'name': name.trim(),
         'code': code.trim(),
-        if (branchId != null) 'branchId': branchId,
-        if (addressJson != null) 'addressJson': addressJson,
+        'branchId': ?branchId,
+        'addressJson': ?addressJson,
         'isDefault': isDefault,
       },
       authMode: MebablAuthMode.user,
@@ -1161,7 +1156,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
         if (email != null) 'email': email.trim(),
         if (phone != null) 'phone': phone.trim(),
         if (taxNumber != null) 'taxNumber': taxNumber.trim(),
-        if (addressJson != null) 'addressJson': addressJson,
+        'addressJson': ?addressJson,
       },
       authMode: MebablAuthMode.user,
     );
@@ -1255,7 +1250,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
         'sourceWarehouseId': sourceWarehouseId,
         'destinationWarehouseId': destinationWarehouseId,
         'items': items,
-        if (notes != null) 'notes': notes,
+        'notes': ?notes,
       },
       authMode: MebablAuthMode.user,
     );
@@ -1304,10 +1299,10 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
         'query': query.trim(),
         'page': page,
         'pageSize': pageSize,
-        if (storeId != null) 'storeId': storeId,
-        if (categoryId != null) 'categoryId': categoryId,
-        if (minimumPrice != null) 'minimumPrice': minimumPrice,
-        if (maximumPrice != null) 'maximumPrice': maximumPrice,
+        'storeId': ?storeId,
+        'categoryId': ?categoryId,
+        'minimumPrice': ?minimumPrice,
+        'maximumPrice': ?maximumPrice,
       },
       authMode: MebablAuthMode.application,
     );
@@ -1381,7 +1376,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       queryParameters: {
         'fromUtc': fromUtc.toUtc().toIso8601String(),
         'toUtc': toUtc.toUtc().toIso8601String(),
-        if (storeId != null) 'storeId': storeId,
+        'storeId': ?storeId,
         'topProducts': topProducts,
       },
       authMode: MebablAuthMode.user,
