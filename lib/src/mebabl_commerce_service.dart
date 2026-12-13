@@ -44,7 +44,10 @@ class MebablCommerceService {
     );
 
     final payload = _asMap(response.data);
-    return ProductPage.fromJson(payload);
+    return ProductPage.fromJson(
+      payload,
+      resolveMediaUrl: (value) => core.http.resolveUrl(value).toString(),
+    );
   }
 
   /// Convenience wrapper retained for applications that only need products.
@@ -73,7 +76,10 @@ class MebablCommerceService {
       CommerceApiRoutes.catalogProduct(productId),
       authMode: MebablAuthMode.application,
     );
-    return Product.fromJson(_asMap(response.data));
+    return Product.fromJson(
+      _asMap(response.data),
+      resolveMediaUrl: (value) => core.http.resolveUrl(value).toString(),
+    );
   }
 
   Future<List<StorefrontStore>> getStores({
@@ -86,9 +92,9 @@ class MebablCommerceService {
       queryParameters: {'page': page, 'pageSize': pageSize},
       authMode: MebablAuthMode.application,
     );
-    return _asList(response.data)
-        .map(StorefrontStore.fromJson)
-        .toList(growable: false);
+    return _asList(
+      response.data,
+    ).map(StorefrontStore.fromJson).toList(growable: false);
   }
 
   Future<StorefrontStore> getStore(String slug) async {
@@ -115,6 +121,8 @@ class MebablCommerceService {
     String? contactPhone,
     num defaultShippingFee = 0,
     num? freeShippingThreshold,
+    String? logoMediaAssetId,
+    String? bannerMediaAssetId,
   }) async {
     final normalizedName = name.trim();
     final normalizedSlug = slug.trim().toLowerCase();
@@ -129,12 +137,20 @@ class MebablCommerceService {
     if (!RegExp(r'^[A-Z]{3}$').hasMatch(normalizedCurrency)) {
       throw ArgumentError.value(currency, 'currency');
     }
+    if (logoMediaAssetId != null && logoMediaAssetId.trim().isEmpty) {
+      throw ArgumentError.value(logoMediaAssetId, 'logoMediaAssetId');
+    }
+    if (bannerMediaAssetId != null && bannerMediaAssetId.trim().isEmpty) {
+      throw ArgumentError.value(bannerMediaAssetId, 'bannerMediaAssetId');
+    }
     if (defaultShippingFee < 0 ||
         (freeShippingThreshold != null && freeShippingThreshold < 0) ||
         (description?.length ?? 0) > 4000 ||
         (contactEmail?.length ?? 0) > 320 ||
         (contactPhone?.length ?? 0) > 32) {
-      throw ArgumentError('Store contact or shipping values are outside their allowed limits.');
+      throw ArgumentError(
+        'Store contact or shipping values are outside their allowed limits.',
+      );
     }
 
     final response = await core.http.post(
@@ -151,6 +167,8 @@ class MebablCommerceService {
           'contactPhone': contactPhone.trim(),
         'defaultShippingFee': defaultShippingFee,
         'freeShippingThreshold': ?freeShippingThreshold,
+        'logoMediaAssetId': ?logoMediaAssetId,
+        'bannerMediaAssetId': ?bannerMediaAssetId,
       },
       authMode: MebablAuthMode.user,
     );
@@ -183,9 +201,9 @@ class MebablCommerceService {
       '${CommerceApiRoutes.catalogStore(storeId)}/categories',
       authMode: MebablAuthMode.application,
     );
-    return _asList(response.data)
-        .map(ProductCategory.fromJson)
-        .toList(growable: false);
+    return _asList(
+      response.data,
+    ).map(ProductCategory.fromJson).toList(growable: false);
   }
 
   /// Builds the storefront image-content URL using a Media V1 mediaAssetId.
@@ -197,13 +215,23 @@ class MebablCommerceService {
   }) {
     _validateId(productId, 'productId');
     _validateId(mediaAssetId, 'mediaAssetId');
-    if (!const {'Thumbnail', 'ImageSmall', 'ImageMedium', 'Preview', 'ImageLarge'}
-        .contains(variant)) {
-      throw ArgumentError.value(variant, 'variant', 'Unsupported image variant.');
+    if (!const {
+      'Thumbnail',
+      'ImageSmall',
+      'ImageMedium',
+      'Preview',
+      'ImageLarge',
+    }.contains(variant)) {
+      throw ArgumentError.value(
+        variant,
+        'variant',
+        'Unsupported image variant.',
+      );
     }
-    final base = core.config.baseUrl.replaceFirst(RegExp(r'/+$'), '');
-    return '$base${CommerceApiRoutes.productImageContent(productId, mediaAssetId)}'
-        '?variant=$variant';
+    final relativePath =
+        '${CommerceApiRoutes.productImageContent(productId, mediaAssetId)}'
+        '?variant=${Uri.encodeQueryComponent(variant)}';
+    return core.http.resolveUrl(relativePath).toString();
   }
 
   Future<Cart> getCart() async {
@@ -248,16 +276,23 @@ class MebablCommerceService {
       'country': country.trim(),
     };
     if (values.values.any((value) => value.isEmpty)) {
-      throw ArgumentError('Name, phone, address line, city and country are required.');
+      throw ArgumentError(
+        'Name, phone, address line, city and country are required.',
+      );
     }
-    if (values['fullName']!.length > 160 || values['phone']!.length > 32 ||
-        values['line1']!.length > 240 || values['city']!.length > 100 ||
-        values['country']!.length > 100 || (line2?.trim().length ?? 0) > 240 ||
+    if (values['fullName']!.length > 160 ||
+        values['phone']!.length > 32 ||
+        values['line1']!.length > 240 ||
+        values['city']!.length > 100 ||
+        values['country']!.length > 100 ||
+        (line2?.trim().length ?? 0) > 240 ||
         (region?.trim().length ?? 0) > 100 ||
         (postalCode?.trim().length ?? 0) > 24 ||
         (latitude != null && (latitude < -90 || latitude > 90)) ||
         (longitude != null && (longitude < -180 || longitude > 180))) {
-      throw ArgumentError('One or more delivery address fields exceed backend limits.');
+      throw ArgumentError(
+        'One or more delivery address fields exceed backend limits.',
+      );
     }
 
     final response = await core.http.post(
@@ -277,7 +312,9 @@ class MebablCommerceService {
     final payload = _asMap(response.data);
     final id = (payload['id'] ?? payload['Id'])?.toString().trim();
     if (id == null || id.isEmpty) {
-      throw const FormatException('The create-address response did not contain an address ID.');
+      throw const FormatException(
+        'The create-address response did not contain an address ID.',
+      );
     }
     return id;
   }
@@ -323,7 +360,9 @@ class MebablCommerceService {
         ?.toString()
         .trim();
     if (id == null || id.isEmpty) {
-      throw const FormatException('The checkout response did not contain an order ID.');
+      throw const FormatException(
+        'The checkout response did not contain an order ID.',
+      );
     }
     return id;
   }
@@ -380,9 +419,7 @@ class MebablCommerceService {
       queryParameters: {'page': page, 'pageSize': pageSize},
       authMode: MebablAuthMode.user,
     );
-    return _asList(response.data)
-        .map(Order.fromJson)
-        .toList(growable: false);
+    return _asList(response.data).map(Order.fromJson).toList(growable: false);
   }
 
   Future<Order> getOrder(String orderId) async {

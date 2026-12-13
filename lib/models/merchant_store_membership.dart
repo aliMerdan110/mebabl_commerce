@@ -48,7 +48,10 @@ class MerchantStoreMembership {
       currency: stringValue('currency', 'Currency'),
       status: stringValue('status', 'Status'),
       role: stringValue('role', 'Role'),
-      defaultShippingFee: numberValue('defaultShippingFee', 'DefaultShippingFee'),
+      defaultShippingFee: numberValue(
+        'defaultShippingFee',
+        'DefaultShippingFee',
+      ),
       freeShippingThreshold: threshold is num
           ? threshold
           : num.tryParse(threshold?.toString() ?? ''),

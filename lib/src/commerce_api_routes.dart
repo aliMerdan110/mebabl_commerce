@@ -23,11 +23,14 @@ abstract final class CommerceApiRoutes {
   static const String paymentProviders = '$commerce/payment-providers';
   static const String merchantStores = '$commerce/stores';
   static const String merchantStoresMine = '$merchantStores/mine';
-  static const String merchantVerificationApply = '$commerce/merchant-verification/apply';
-  static const String merchantVerificationMine = '$commerce/merchant-verification/mine';
+  static const String merchantVerificationApply =
+      '$commerce/merchant-verification/apply';
+  static const String merchantVerificationMine =
+      '$commerce/merchant-verification/mine';
   static const String deliveryDriverApply = '$commerce/drivers/apply';
   static const String deliveryDriverMine = '$commerce/drivers/mine';
-  static const String deliveryDriverAvailability = '$commerce/drivers/availability';
+  static const String deliveryDriverAvailability =
+      '$commerce/drivers/availability';
   static const String myDeliveryAssignments = '$commerce/drivers/assignments';
 
   static String customerAddress(String addressId) =>
@@ -107,7 +110,10 @@ abstract final class CommerceApiRoutes {
   static String shipmentDriverAssignment(String shipmentId) =>
       '${shipment(shipmentId)}/driver-assignment';
 
-  static String cancelShipmentDriverAssignment(String shipmentId, String assignmentId) =>
+  static String cancelShipmentDriverAssignment(
+    String shipmentId,
+    String assignmentId,
+  ) =>
       '${shipmentDriverAssignment(shipmentId)}/${Uri.encodeComponent(assignmentId)}/cancel';
 
   static String respondToDeliveryAssignment(String assignmentId) =>

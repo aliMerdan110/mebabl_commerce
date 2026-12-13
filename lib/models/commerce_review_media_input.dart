@@ -1,19 +1,16 @@
-/// Legacy review attachment contract still required by the current Commerce API.
-///
-/// The backend currently expects a StoredFileId. The unified Media SDK creates
-/// MediaAsset IDs, so this input cannot yet be populated from mebabl_storage
-/// until the backend review endpoint is migrated to MediaAssetId.
+/// A review attachment references a ready Project Media asset uploaded through
+/// `mebabl_storage`. Commerce owns the review link, not the media lifecycle.
 class CommerceReviewMediaInput {
-  final String storedFileId;
+  final String mediaAssetId;
   final String mediaType;
 
   const CommerceReviewMediaInput({
-    required this.storedFileId,
+    required this.mediaAssetId,
     required this.mediaType,
   });
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'storedFileId': storedFileId,
-        'mediaType': mediaType,
-      };
+    'mediaAssetId': mediaAssetId,
+    'mediaType': mediaType,
+  };
 }

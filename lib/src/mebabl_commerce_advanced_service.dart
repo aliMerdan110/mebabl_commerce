@@ -30,9 +30,10 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       '${CommerceApiRoutes.catalogStore(storeId)}/promotions',
       authMode: MebablAuthMode.application,
     );
-    return commerceJsonList(response.data, label: 'Store promotions')
-        .map(StorefrontPromotion.fromJson)
-        .toList(growable: false);
+    return commerceJsonList(
+      response.data,
+      label: 'Store promotions',
+    ).map(StorefrontPromotion.fromJson).toList(growable: false);
   }
 
   Future<ProductVariantCatalog> getProductVariants(String productId) async {
@@ -43,6 +44,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     );
     return ProductVariantCatalog.fromJson(
       commerceJsonMap(response.data, label: 'Product variants'),
+      resolveMediaUrl: (value) => core.http.resolveUrl(value).toString(),
     );
   }
 
@@ -55,7 +57,12 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       authMode: MebablAuthMode.application,
     );
     return commerceJsonList(response.data, label: 'Product videos')
-        .map(StorefrontProductVideo.fromJson)
+        .map(
+          (item) => StorefrontProductVideo.fromJson(
+            item,
+            resolveUrl: (value) => core.http.resolveUrl(value).toString(),
+          ),
+        )
         .toList(growable: false);
   }
 
@@ -63,21 +70,22 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
   String getProductVideoContentUrl({
     required String productId,
     required String mediaAssetId,
-  }) =>
-      _productVideoUrl(productId, mediaAssetId, 'content');
+  }) => _productVideoUrl(productId, mediaAssetId, 'content');
 
   /// Builds the public product-video poster URL.
   String getProductVideoPosterUrl({
     required String productId,
     required String mediaAssetId,
-  }) =>
-      _productVideoUrl(productId, mediaAssetId, 'poster');
+  }) => _productVideoUrl(productId, mediaAssetId, 'poster');
 
   String _productVideoUrl(String productId, String mediaAssetId, String kind) {
     _requireCommerceId(productId, 'productId');
     _requireCommerceId(mediaAssetId, 'mediaAssetId');
-    final base = core.config.baseUrl.replaceFirst(RegExp(r'/+$'), '');
-    return '$base${CommerceApiRoutes.productVideoResource(productId, mediaAssetId, kind)}';
+    return core.http
+        .resolveUrl(
+          CommerceApiRoutes.productVideoResource(productId, mediaAssetId, kind),
+        )
+        .toString();
   }
 
   // ---------------------------------------------------------------------------
@@ -107,7 +115,10 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     _requireText(idempotencyKey, 'idempotencyKey', maxLength: 100);
     final response = await core.http.post(
       CommerceApiRoutes.paymentSession(orderId),
-      data: {'provider': provider.trim(), 'idempotencyKey': idempotencyKey.trim()},
+      data: {
+        'provider': provider.trim(),
+        'idempotencyKey': idempotencyKey.trim(),
+      },
       authMode: MebablAuthMode.user,
     );
     return CommercePaymentSession.fromJson(
@@ -115,15 +126,18 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     );
   }
 
-  Future<List<CommercePaymentSession>> getPaymentAttempts(String orderId) async {
+  Future<List<CommercePaymentSession>> getPaymentAttempts(
+    String orderId,
+  ) async {
     _requireCommerceId(orderId, 'orderId');
     final response = await core.http.get(
       CommerceApiRoutes.paymentAttempts(orderId),
       authMode: MebablAuthMode.user,
     );
-    return commerceJsonList(response.data, label: 'Payment attempts')
-        .map(CommercePaymentSession.fromJson)
-        .toList(growable: false);
+    return commerceJsonList(
+      response.data,
+      label: 'Payment attempts',
+    ).map(CommercePaymentSession.fromJson).toList(growable: false);
   }
 
   Future<List<CommerceJson>> getMyRefunds({
@@ -235,7 +249,11 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     _requireCommerceId(merchantOrderId, 'merchantOrderId');
     _requireText(reason, 'reason', maxLength: 300);
     if (reason.trim().length < 3) {
-      throw ArgumentError.value(reason, 'reason', 'Return reason must contain at least 3 characters.');
+      throw ArgumentError.value(
+        reason,
+        'reason',
+        'Return reason must contain at least 3 characters.',
+      );
     }
     final normalizedResolution = resolution.trim();
     if (!const {'Refund', 'Exchange'}.contains(normalizedResolution)) {
@@ -246,23 +264,39 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       );
     }
     if (customerNotes != null && customerNotes.length > 1000) {
-      throw ArgumentError.value(customerNotes.length, 'customerNotes', 'Customer notes cannot exceed 1000 characters.');
+      throw ArgumentError.value(
+        customerNotes.length,
+        'customerNotes',
+        'Customer notes cannot exceed 1000 characters.',
+      );
     }
     if (items.isEmpty || items.length > 50) {
-      throw ArgumentError.value(items.length, 'items', 'Provide 1–50 return lines.');
+      throw ArgumentError.value(
+        items.length,
+        'items',
+        'Provide 1–50 return lines.',
+      );
     }
     final lineIds = <String>{};
     for (final item in items) {
       final orderItemId = item['orderItemId']?.toString() ?? '';
       _requireCommerceId(orderItemId, 'items.orderItemId');
       if (!lineIds.add(orderItemId)) {
-        throw ArgumentError('A return cannot contain the same order line more than once.');
+        throw ArgumentError(
+          'A return cannot contain the same order line more than once.',
+        );
       }
       final quantity = item['quantity'];
       if (quantity is! int || quantity < 1 || quantity > 1000) {
-        throw ArgumentError('Each return line quantity must be between 1 and 1000.');
+        throw ArgumentError(
+          'Each return line quantity must be between 1 and 1000.',
+        );
       }
-      _requireText(item['reason']?.toString() ?? '', 'items.reason', maxLength: 300);
+      _requireText(
+        item['reason']?.toString() ?? '',
+        'items.reason',
+        maxLength: 300,
+      );
     }
     final response = await core.http.post(
       '$_commerce/merchant-orders/${Uri.encodeComponent(merchantOrderId)}/returns',
@@ -347,7 +381,11 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     _requireCommerceId(returnItemId, 'returnItemId');
     final value = resolution.trim();
     if (!const {'Restock', 'Discard'}.contains(value)) {
-      throw ArgumentError.value(resolution, 'resolution', 'Expected Restock or Discard.');
+      throw ArgumentError.value(
+        resolution,
+        'resolution',
+        'Expected Restock or Discard.',
+      );
     }
     await core.http.post(
       '$_commerce/return-items/${Uri.encodeComponent(returnItemId)}/resolve-quarantine',
@@ -361,7 +399,10 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     required String replacementMerchantOrderId,
   }) async {
     _requireCommerceId(exchangeId, 'exchangeId');
-    _requireCommerceId(replacementMerchantOrderId, 'replacementMerchantOrderId');
+    _requireCommerceId(
+      replacementMerchantOrderId,
+      'replacementMerchantOrderId',
+    );
     await core.http.put(
       '$_commerce/exchanges/${Uri.encodeComponent(exchangeId)}/replacement-order',
       data: {'replacementMerchantOrderId': replacementMerchantOrderId},
@@ -399,7 +440,11 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
   }) async {
     _requireCommerceId(storeId, 'storeId');
     _requireText(provider, 'provider', maxLength: 80);
-    _requireText(providerSettlementReference, 'providerSettlementReference', maxLength: 160);
+    _requireText(
+      providerSettlementReference,
+      'providerSettlementReference',
+      maxLength: 160,
+    );
     _requireCurrency(currency);
     if (periodEndUtc.isBefore(periodStartUtc)) {
       throw ArgumentError('periodEndUtc must be after periodStartUtc.');
@@ -487,7 +532,8 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
         'code': code.trim(),
         'name': name.trim(),
         'carrierType': carrierType,
-        if (countryCode != null) 'countryCode': countryCode.trim().toUpperCase(),
+        if (countryCode != null)
+          'countryCode': countryCode.trim().toUpperCase(),
         if (websiteUrl != null) 'websiteUrl': websiteUrl.trim(),
         if (apiBaseUrl != null) 'apiBaseUrl': apiBaseUrl.trim(),
         'supportsLabels': supportsLabels,
@@ -518,7 +564,11 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       try {
         jsonDecode(settingsJson);
       } on FormatException {
-        throw ArgumentError.value(settingsJson, 'settingsJson', 'Must be valid JSON.');
+        throw ArgumentError.value(
+          settingsJson,
+          'settingsJson',
+          'Must be valid JSON.',
+        );
       }
     }
     await core.http.put(
@@ -542,18 +592,24 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
   }) async {
     _requireCommerceId(storeId, 'storeId');
     _requireText(name, 'name', maxLength: 120);
-    if (countryCodes.isEmpty || countryCodes.length > 100 ||
+    if (countryCodes.isEmpty ||
+        countryCodes.length > 100 ||
         countryCodes.any((x) => x.trim().length != 2) ||
-        (regions?.length ?? 0) > 200 || (cities?.length ?? 0) > 500 ||
-        (regions?.any((x) => x.trim().isEmpty || x.trim().length > 100) ?? false) ||
-        (cities?.any((x) => x.trim().isEmpty || x.trim().length > 100) ?? false)) {
+        (regions?.length ?? 0) > 200 ||
+        (cities?.length ?? 0) > 500 ||
+        (regions?.any((x) => x.trim().isEmpty || x.trim().length > 100) ??
+            false) ||
+        (cities?.any((x) => x.trim().isEmpty || x.trim().length > 100) ??
+            false)) {
       throw ArgumentError('Shipping zone values exceed the backend limits.');
     }
     final response = await core.http.post(
       '$_shipping/stores/${Uri.encodeComponent(storeId)}/zones',
       data: {
         'name': name.trim(),
-        'countryCodes': countryCodes.map((x) => x.trim().toUpperCase()).toList(),
+        'countryCodes': countryCodes
+            .map((x) => x.trim().toUpperCase())
+            .toList(),
         'regions': ?regions,
         'cities': ?cities,
         'priority': priority,
@@ -579,10 +635,13 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     _requireText(name, 'name', maxLength: 120);
     _requireCurrency(currency);
     if (minimumWeightGrams < 0 ||
-        (maximumWeightGrams != null && maximumWeightGrams < minimumWeightGrams) ||
-        baseAmount < 0 || perKilogramAmount < 0 ||
+        (maximumWeightGrams != null &&
+            maximumWeightGrams < minimumWeightGrams) ||
+        baseAmount < 0 ||
+        perKilogramAmount < 0 ||
         (freeShippingThreshold != null && freeShippingThreshold < 0) ||
-        estimatedDaysMinimum < 0 || estimatedDaysMaximum < estimatedDaysMinimum ||
+        estimatedDaysMinimum < 0 ||
+        estimatedDaysMaximum < estimatedDaysMinimum ||
         currency.trim().length != 3 ||
         !RegExp(r'^[A-Za-z]{3}$').hasMatch(currency.trim())) {
       throw ArgumentError('Shipping rate values are invalid.');
@@ -615,7 +674,9 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
   }) async {
     _requireCommerceId(storeId, 'storeId');
     if (countryCode.trim().length != 2 || weightGrams < 0 || subtotal < 0) {
-      throw ArgumentError('Shipping destination, weight or subtotal is invalid.');
+      throw ArgumentError(
+        'Shipping destination, weight or subtotal is invalid.',
+      );
     }
     final response = await core.http.get(
       '$_shipping/quote',
@@ -676,8 +737,9 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
           'trackingUrl': trackingUrl.trim(),
         'weightGrams': ?weightGrams,
         if (scheduledDeliveryAtUtc != null)
-          'scheduledDeliveryAtUtc':
-              scheduledDeliveryAtUtc.toUtc().toIso8601String(),
+          'scheduledDeliveryAtUtc': scheduledDeliveryAtUtc
+              .toUtc()
+              .toIso8601String(),
       },
       authMode: MebablAuthMode.user,
     );
@@ -697,7 +759,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     required String shipmentId,
     String? carrierShipmentReference,
     String? labelUrl,
-    String? labelStorageFileId,
+    String? labelMediaAssetId,
   }) async {
     _requireCommerceId(shipmentId, 'shipmentId');
     await core.http.put(
@@ -705,7 +767,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       data: {
         'carrierShipmentReference': ?carrierShipmentReference,
         'labelUrl': ?labelUrl,
-        'labelStorageFileId': ?labelStorageFileId,
+        'labelMediaAssetId': ?labelMediaAssetId,
       },
       authMode: MebablAuthMode.user,
     );
@@ -758,7 +820,9 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     final payload = commerceJsonMap(response.data, label: 'Delivery OTP');
     final code = payload['code']?.toString();
     if (code == null || code.isEmpty) {
-      throw const FormatException('Delivery OTP response did not contain a code.');
+      throw const FormatException(
+        'Delivery OTP response did not contain a code.',
+      );
     }
     return code;
   }
@@ -768,15 +832,19 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     required String recipientName,
     required String proofType,
     String? otpCode,
-    String? evidenceStorageFileId,
-    String? signatureStorageFileId,
+    String? evidenceMediaAssetId,
+    String? signatureMediaAssetId,
     num cashCollectedAmount = 0,
     String? notes,
   }) async {
     _requireCommerceId(shipmentId, 'shipmentId');
     _requireText(recipientName, 'recipientName', maxLength: 160);
-    if (!const {'OTP', 'Photo', 'Signature', 'PhotoAndSignature'}
-        .contains(proofType)) {
+    if (!const {
+      'OTP',
+      'Photo',
+      'Signature',
+      'PhotoAndSignature',
+    }.contains(proofType)) {
       throw ArgumentError.value(proofType, 'proofType');
     }
     if (cashCollectedAmount < 0) {
@@ -788,8 +856,8 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
         'recipientName': recipientName.trim(),
         'proofType': proofType,
         'otpCode': ?otpCode,
-        'evidenceStorageFileId': ?evidenceStorageFileId,
-        'signatureStorageFileId': ?signatureStorageFileId,
+        'evidenceMediaAssetId': ?evidenceMediaAssetId,
+        'signatureMediaAssetId': ?signatureMediaAssetId,
         'cashCollectedAmount': cashCollectedAmount,
         'notes': ?notes,
       },
@@ -817,10 +885,16 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
   }) async {
     _requireText(name, 'name', maxLength: 160);
     _requireCommerceId(merchantStoreId, 'merchantStoreId');
-    if (countryCode.trim().length != 2 || ratePercent < 0 || ratePercent > 100 ||
+    if (countryCode.trim().length != 2 ||
+        ratePercent < 0 ||
+        ratePercent > 100 ||
         (regionCode?.length ?? 0) > 32 ||
-        (endsAtUtc != null && startsAtUtc != null && !endsAtUtc.isAfter(startsAtUtc))) {
-      throw ArgumentError('Tax country, region, date range or rate is invalid.');
+        (endsAtUtc != null &&
+            startsAtUtc != null &&
+            !endsAtUtc.isAfter(startsAtUtc))) {
+      throw ArgumentError(
+        'Tax country, region, date range or rate is invalid.',
+      );
     }
     final response = await core.http.post(
       '$_finance/tax-rules',
@@ -834,7 +908,8 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
         'merchantStoreId': merchantStoreId,
         'productCategoryId': ?productCategoryId,
         'priority': priority,
-        if (startsAtUtc != null) 'startsAtUtc': startsAtUtc.toUtc().toIso8601String(),
+        if (startsAtUtc != null)
+          'startsAtUtc': startsAtUtc.toUtc().toIso8601String(),
         if (endsAtUtc != null) 'endsAtUtc': endsAtUtc.toUtc().toIso8601String(),
       },
       authMode: MebablAuthMode.user,
@@ -867,9 +942,10 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       '$_finance/orders/${Uri.encodeComponent(orderId)}/invoices',
       authMode: MebablAuthMode.user,
     );
-    return commerceJsonList(response.data, label: 'Order invoices')
-        .map(CommerceInvoice.fromJson)
-        .toList(growable: false);
+    return commerceJsonList(
+      response.data,
+      label: 'Order invoices',
+    ).map(CommerceInvoice.fromJson).toList(growable: false);
   }
 
   /// Returns the protected PDF endpoint for use by an authenticated downloader.
@@ -879,8 +955,9 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
   /// authentication headers rather than opening it as an anonymous link.
   String getInvoicePdfEndpoint(String invoiceId) {
     _requireCommerceId(invoiceId, 'invoiceId');
-    final base = core.config.baseUrl.replaceFirst(RegExp(r'/+$'), '');
-    return '$base$_finance/invoices/${Uri.encodeComponent(invoiceId)}/pdf';
+    return core.http
+        .resolveUrl('$_finance/invoices/${Uri.encodeComponent(invoiceId)}/pdf')
+        .toString();
   }
 
   Future<String> createCreditNote({
@@ -914,16 +991,27 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     if (media != null && mediaInputs != null) {
       throw ArgumentError('Use either media or mediaInputs, not both.');
     }
-    final normalizedMedia = mediaInputs?.map((item) => item.toJson()).toList() ?? media;
-    if ((title?.length ?? 0) > 180 || (body?.length ?? 0) > 5000 ||
+    final normalizedMedia =
+        mediaInputs?.map((item) => item.toJson()).toList() ?? media;
+    if ((title?.length ?? 0) > 180 ||
+        (body?.length ?? 0) > 5000 ||
         (normalizedMedia?.length ?? 0) > 8) {
-      throw ArgumentError('Review title, body or media list exceeds its limit.');
+      throw ArgumentError(
+        'Review title, body or media list exceeds its limit.',
+      );
     }
     for (final item in normalizedMedia ?? const <CommerceJson>[]) {
-      _requireCommerceId(item['storedFileId']?.toString() ?? '', 'media.storedFileId');
+      _requireCommerceId(
+        item['mediaAssetId']?.toString() ?? '',
+        'media.mediaAssetId',
+      );
       final mediaType = item['mediaType']?.toString();
       if (mediaType != 'Image' && mediaType != 'Video') {
-        throw ArgumentError.value(mediaType, 'media.mediaType', 'Media type must be Image or Video.');
+        throw ArgumentError.value(
+          mediaType,
+          'media.mediaType',
+          'Media type must be Image or Video.',
+        );
       }
     }
     final response = await core.http.post(
@@ -1013,10 +1101,7 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     _requireText(status, 'status', maxLength: 24);
     await core.http.put(
       '$_reviews/${Uri.encodeComponent(reviewId)}/moderation',
-      data: {
-        'status': status.trim(),
-        if (notes != null) 'notes': notes.trim(),
-      },
+      data: {'status': status.trim(), if (notes != null) 'notes': notes.trim()},
       authMode: MebablAuthMode.user,
     );
   }
@@ -1096,7 +1181,8 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     _requireText(name, 'name', maxLength: 160);
     _requireText(addressLine1, 'addressLine1', maxLength: 240);
     _requireText(city, 'city', maxLength: 120);
-    if (countryCode.trim().length != 2) throw ArgumentError.value(countryCode, 'countryCode');
+    if (countryCode.trim().length != 2)
+      throw ArgumentError.value(countryCode, 'countryCode');
     final response = await core.http.post(
       '${_merchantOperationsPath(storeId)}/branches',
       data: {
@@ -1178,11 +1264,18 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
       throw ArgumentError('Purchase order must contain 1–500 lines.');
     }
     for (final item in items) {
-      _requireCommerceId(item['productId']?.toString() ?? '', 'items.productId');
+      _requireCommerceId(
+        item['productId']?.toString() ?? '',
+        'items.productId',
+      );
       final quantity = item['quantity'];
       final unitCost = item['unitCost'];
-      if (quantity is! num || quantity <= 0 || quantity != quantity.truncate()) {
-        throw ArgumentError('Purchase order quantities must be positive whole numbers.');
+      if (quantity is! num ||
+          quantity <= 0 ||
+          quantity != quantity.truncate()) {
+        throw ArgumentError(
+          'Purchase order quantities must be positive whole numbers.',
+        );
       }
       if (unitCost is! num || unitCost < 0) {
         throw ArgumentError('Purchase order unit costs cannot be negative.');
@@ -1228,16 +1321,23 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     _requireCommerceId(sourceWarehouseId, 'sourceWarehouseId');
     _requireCommerceId(destinationWarehouseId, 'destinationWarehouseId');
     if (sourceWarehouseId == destinationWarehouseId) {
-      throw ArgumentError('Source and destination warehouses must be different.');
+      throw ArgumentError(
+        'Source and destination warehouses must be different.',
+      );
     }
     if (items.isEmpty || items.length > 500) {
       throw ArgumentError('Warehouse transfer must contain 1–500 lines.');
     }
     for (final item in items) {
-      _requireCommerceId(item['productId']?.toString() ?? '', 'items.productId');
+      _requireCommerceId(
+        item['productId']?.toString() ?? '',
+        'items.productId',
+      );
       final quantity = item['quantity'];
       if (quantity is! int || quantity < 1) {
-        throw ArgumentError('Warehouse transfer quantities must be positive whole numbers.');
+        throw ArgumentError(
+          'Warehouse transfer quantities must be positive whole numbers.',
+        );
       }
       final variantId = item['productVariantId'];
       if (variantId != null && variantId.toString().trim().isNotEmpty) {
@@ -1289,7 +1389,8 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     _requireText(query, 'query', maxLength: 200);
     if (minimumPrice != null && minimumPrice < 0 ||
         maximumPrice != null && maximumPrice < 0 ||
-        minimumPrice != null && maximumPrice != null &&
+        minimumPrice != null &&
+            maximumPrice != null &&
             minimumPrice > maximumPrice) {
       throw ArgumentError('Marketplace price range is invalid.');
     }
@@ -1331,7 +1432,10 @@ extension MebablCommerceAdvancedService on MebablCommerceService {
     _requireText(description, 'description', maxLength: 5000);
     final response = await core.http.post(
       '$_marketplace/merchant-orders/${Uri.encodeComponent(merchantOrderId)}/disputes',
-      data: {'reasonCode': reasonCode.trim(), 'description': description.trim()},
+      data: {
+        'reasonCode': reasonCode.trim(),
+        'description': description.trim(),
+      },
       authMode: MebablAuthMode.user,
     );
     return _readCreatedId(response.data, 'Marketplace dispute');
@@ -1398,7 +1502,8 @@ void _requireText(String value, String name, {required int maxLength}) {
 }
 
 void _requireCurrency(String currency) {
-  if (currency.trim().length != 3) throw ArgumentError.value(currency, 'currency');
+  if (currency.trim().length != 3)
+    throw ArgumentError.value(currency, 'currency');
 }
 
 void _requirePositiveAmount(num amount, String name) {

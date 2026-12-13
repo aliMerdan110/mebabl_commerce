@@ -32,7 +32,8 @@ class CustomerAddress {
 
   factory CustomerAddress.fromJson(Map<String, dynamic> json) {
     Object? read(String camel, String pascal) => json[camel] ?? json[pascal];
-    String text(String camel, String pascal) => read(camel, pascal)?.toString() ?? '';
+    String text(String camel, String pascal) =>
+        read(camel, pascal)?.toString() ?? '';
     num? number(String camel, String pascal) {
       final value = read(camel, pascal);
       if (value is num) return value;

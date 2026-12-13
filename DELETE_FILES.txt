@@ -1,7 +1,7 @@
-Removed in Commerce SDK 3.0.0 (the backend does not expose these contracts):
+When replacing the complete package directory with this 4.3.0 archive, the following unexported duplicate legacy model files from older directories should no longer remain:
+
+- lib/models/product_media.dart
+- lib/models/commerce_media_models.dart
 - lib/models/purchase.dart
 
-No POST /api/sdk/commerce/orders endpoint exists. Create merchant commerce orders
-only through checkout(), then start online payment through createPaymentSession().
-Product gallery APIs accept Media V1 mediaAssetId only; Storage StoredFile IDs are
-not interchangeable with MediaAsset IDs.
+They are not part of the public package API and are removed from this archive.

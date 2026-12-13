@@ -4,6 +4,7 @@
 // JSON payload in `data`, so additive backend DTO fields remain forward-compatible.
 
 typedef CommerceJson = Map<String, dynamic>;
+typedef CommerceUrlResolver = String Function(String value);
 
 /// Product image attachment returned by Commerce catalog and merchant APIs.
 class CommerceProductImage {
@@ -33,7 +34,10 @@ class CommerceProductImage {
   final String? contentUrl;
   final String? largeUrl;
 
-  factory CommerceProductImage.fromJson(CommerceJson json) {
+  factory CommerceProductImage.fromJson(
+    CommerceJson json, {
+    CommerceUrlResolver? resolveUrl,
+  }) {
     final width = _readValue(json, 'width');
     final height = _readValue(json, 'height');
     return CommerceProductImage(
@@ -45,14 +49,17 @@ class CommerceProductImage {
       sortOrder: _readInt(json, 'sortOrder'),
       width: width == null ? null : _readInt(json, 'width', 'Width'),
       height: height == null ? null : _readInt(json, 'height', 'Height'),
-      thumbnailUrl: _readNullableString(json, 'thumbnailUrl'),
-      contentUrl: _readNullableString(json, 'contentUrl'),
-      largeUrl: _readNullableString(json, 'largeUrl'),
+      thumbnailUrl: _readResolvedNullableUrl(json, 'thumbnailUrl', resolveUrl),
+      contentUrl: _readResolvedNullableUrl(json, 'contentUrl', resolveUrl),
+      largeUrl: _readResolvedNullableUrl(json, 'largeUrl', resolveUrl),
     );
   }
 }
 
-CommerceJson commerceJsonMap(Object? value, {String label = 'Commerce response'}) {
+CommerceJson commerceJsonMap(
+  Object? value, {
+  String label = 'Commerce response',
+}) {
   if (value is Map<String, dynamic>) return Map<String, dynamic>.from(value);
   if (value is Map) {
     return value.map((key, item) => MapEntry(key.toString(), item));
@@ -67,21 +74,29 @@ List<CommerceJson> commerceJsonList(
   Object? source = value;
   if (source is Map) {
     final map = commerceJsonMap(source, label: label);
-    source = map['items'] ?? map['results'] ?? map['data'] ??
-        map['events'] ?? map['trackingEvents'] ?? map['records'];
+    source =
+        map['items'] ??
+        map['results'] ??
+        map['data'] ??
+        map['events'] ??
+        map['trackingEvents'] ??
+        map['records'];
   }
   if (source is! List) {
     throw FormatException('$label must be a JSON array or paged object.');
   }
   return source
       .whereType<Map>()
-      .map((item) => item.map((key, itemValue) =>
-          MapEntry(key.toString(), itemValue)))
+      .map(
+        (item) =>
+            item.map((key, itemValue) => MapEntry(key.toString(), itemValue)),
+      )
       .toList(growable: false);
 }
 
 Object? _readValue(CommerceJson json, String key, [String? fallbackKey]) =>
-    json[key] ?? json['${key[0].toUpperCase()}${key.substring(1)}'] ??
+    json[key] ??
+    json['${key[0].toUpperCase()}${key.substring(1)}'] ??
     (fallbackKey == null ? null : json[fallbackKey]);
 
 String _readString(CommerceJson json, String key, [String? fallbackKey]) =>
@@ -92,6 +107,26 @@ String? _readNullableString(CommerceJson json, String key) {
   if (value == null) return null;
   final text = value.toString().trim();
   return text.isEmpty ? null : text;
+}
+
+String? _readResolvedNullableUrl(
+  CommerceJson json,
+  String key,
+  CommerceUrlResolver? resolveUrl,
+) {
+  final value = _readNullableString(json, key);
+  if (value == null || resolveUrl == null) return value;
+  return resolveUrl(value);
+}
+
+String _resolveRequiredUrl(
+  CommerceJson json,
+  String key,
+  CommerceUrlResolver? resolveUrl,
+) {
+  final value = _readString(json, key);
+  if (value.isEmpty || resolveUrl == null) return value;
+  return resolveUrl(value);
 }
 
 num _readNumber(CommerceJson json, String key, [String? fallbackKey]) {
@@ -131,10 +166,10 @@ class ProductOptionValue {
   });
 
   factory ProductOptionValue.fromJson(CommerceJson json) => ProductOptionValue(
-        id: _readString(json, 'id'),
-        value: _readString(json, 'value'),
-        position: _readInt(json, 'position'),
-      );
+    id: _readString(json, 'id'),
+    value: _readString(json, 'value'),
+    position: _readInt(json, 'position'),
+  );
 }
 
 class ProductOption {
@@ -160,9 +195,14 @@ class ProductOption {
       position: _readInt(json, 'position'),
       isRequired: _readBool(json, 'isRequired'),
       values: raw is List
-          ? raw.whereType<Map>().map((item) => ProductOptionValue.fromJson(
-                item.map((key, value) => MapEntry(key.toString(), value)),
-              )).toList(growable: false)
+          ? raw
+                .whereType<Map>()
+                .map(
+                  (item) => ProductOptionValue.fromJson(
+                    item.map((key, value) => MapEntry(key.toString(), value)),
+                  ),
+                )
+                .toList(growable: false)
           : const [],
     );
   }
@@ -223,7 +263,10 @@ class ProductVariant {
     this.images = const [],
   });
 
-  factory ProductVariant.fromJson(CommerceJson json) {
+  factory ProductVariant.fromJson(
+    CommerceJson json, {
+    CommerceUrlResolver? resolveMediaUrl,
+  }) {
     final rawOptions = json['options'];
     final rawImages = json['images'] ?? json['Images'];
     return ProductVariant(
@@ -237,18 +280,30 @@ class ProductVariant {
           ? null
           : _readInt(json, 'availableQuantity'),
       trackInventory: _readBool(json, 'trackInventory', fallback: true),
-      weightGrams: json['weightGrams'] == null ? null : _readInt(json, 'weightGrams'),
+      weightGrams: json['weightGrams'] == null
+          ? null
+          : _readInt(json, 'weightGrams'),
       isActive: _readBool(json, 'isActive', fallback: true),
       options: rawOptions is List
-          ? rawOptions.whereType<Map>().map((item) =>
-              VariantOptionSelection.fromJson(
-                item.map((key, value) => MapEntry(key.toString(), value)),
-              )).toList(growable: false)
+          ? rawOptions
+                .whereType<Map>()
+                .map(
+                  (item) => VariantOptionSelection.fromJson(
+                    item.map((key, value) => MapEntry(key.toString(), value)),
+                  ),
+                )
+                .toList(growable: false)
           : const [],
       images: rawImages is List
-          ? rawImages.whereType<Map>().map((item) => CommerceProductImage.fromJson(
-              item.map((key, value) => MapEntry(key.toString(), value)),
-            )).toList(growable: false)
+          ? rawImages
+                .whereType<Map>()
+                .map(
+                  (item) => CommerceProductImage.fromJson(
+                    item.map((key, value) => MapEntry(key.toString(), value)),
+                    resolveUrl: resolveMediaUrl,
+                  ),
+                )
+                .toList(growable: false)
           : const [],
     );
   }
@@ -269,7 +324,10 @@ class ProductVariantCatalog {
     required this.variants,
   });
 
-  factory ProductVariantCatalog.fromJson(CommerceJson json) {
+  factory ProductVariantCatalog.fromJson(
+    CommerceJson json, {
+    CommerceUrlResolver? resolveMediaUrl,
+  }) {
     final rawOptions = json['options'];
     final rawVariants = json['variants'];
     return ProductVariantCatalog(
@@ -277,14 +335,25 @@ class ProductVariantCatalog {
       productName: _readString(json, 'productName'),
       currency: _readString(json, 'currency'),
       options: rawOptions is List
-          ? rawOptions.whereType<Map>().map((item) => ProductOption.fromJson(
-                item.map((key, value) => MapEntry(key.toString(), value)),
-              )).toList(growable: false)
+          ? rawOptions
+                .whereType<Map>()
+                .map(
+                  (item) => ProductOption.fromJson(
+                    item.map((key, value) => MapEntry(key.toString(), value)),
+                  ),
+                )
+                .toList(growable: false)
           : const [],
       variants: rawVariants is List
-          ? rawVariants.whereType<Map>().map((item) => ProductVariant.fromJson(
-                item.map((key, value) => MapEntry(key.toString(), value)),
-              )).toList(growable: false)
+          ? rawVariants
+                .whereType<Map>()
+                .map(
+                  (item) => ProductVariant.fromJson(
+                    item.map((key, value) => MapEntry(key.toString(), value)),
+                    resolveMediaUrl: resolveMediaUrl,
+                  ),
+                )
+                .toList(growable: false)
           : const [],
     );
   }
@@ -367,17 +436,19 @@ class StorefrontProductVideo {
     required this.posterUrl,
   });
 
-  factory StorefrontProductVideo.fromJson(CommerceJson json) =>
-      StorefrontProductVideo(
-        mediaAssetId: _readString(json, 'mediaAssetId'),
-        caption: _readNullableString(json, 'caption'),
-        sortOrder: _readInt(json, 'sortOrder'),
-        durationMilliseconds: _readInt(json, 'durationMilliseconds'),
-        width: json['width'] == null ? null : _readInt(json, 'width'),
-        height: json['height'] == null ? null : _readInt(json, 'height'),
-        contentUrl: _readString(json, 'contentUrl'),
-        posterUrl: _readString(json, 'posterUrl'),
-      );
+  factory StorefrontProductVideo.fromJson(
+    CommerceJson json, {
+    CommerceUrlResolver? resolveUrl,
+  }) => StorefrontProductVideo(
+    mediaAssetId: _readString(json, 'mediaAssetId'),
+    caption: _readNullableString(json, 'caption'),
+    sortOrder: _readInt(json, 'sortOrder'),
+    durationMilliseconds: _readInt(json, 'durationMilliseconds'),
+    width: json['width'] == null ? null : _readInt(json, 'width'),
+    height: json['height'] == null ? null : _readInt(json, 'height'),
+    contentUrl: _resolveRequiredUrl(json, 'contentUrl', resolveUrl),
+    posterUrl: _resolveRequiredUrl(json, 'posterUrl', resolveUrl),
+  );
 }
 
 /// A payment provider that is enabled for the current Project and has a
@@ -473,20 +544,20 @@ class CommerceInvoice {
   });
 
   factory CommerceInvoice.fromJson(CommerceJson json) => CommerceInvoice(
-        id: _readString(json, 'id'),
-        invoiceNumber: _readString(json, 'invoiceNumber'),
-        invoiceType: _readString(json, 'invoiceType'),
-        status: _readString(json, 'status', 'invoiceStatus'),
-        currency: _readString(json, 'currency'),
-        subtotal: _readNumber(json, 'subtotal'),
-        shippingAmount: _readNumber(json, 'shippingAmount'),
-        discountAmount: _readNumber(json, 'discountAmount'),
-        taxAmount: _readNumber(json, 'taxAmount'),
-        totalAmount: _readNumber(json, 'totalAmount'),
-        issuedAtUtc: _readDate(json, 'issuedAtUtc'),
-        lines: commerceJsonList(json['lines'], label: 'Invoice lines'),
-        data: Map<String, dynamic>.unmodifiable(json),
-      );
+    id: _readString(json, 'id'),
+    invoiceNumber: _readString(json, 'invoiceNumber'),
+    invoiceType: _readString(json, 'invoiceType'),
+    status: _readString(json, 'status', 'invoiceStatus'),
+    currency: _readString(json, 'currency'),
+    subtotal: _readNumber(json, 'subtotal'),
+    shippingAmount: _readNumber(json, 'shippingAmount'),
+    discountAmount: _readNumber(json, 'discountAmount'),
+    taxAmount: _readNumber(json, 'taxAmount'),
+    totalAmount: _readNumber(json, 'totalAmount'),
+    issuedAtUtc: _readDate(json, 'issuedAtUtc'),
+    lines: commerceJsonList(json['lines'], label: 'Invoice lines'),
+    data: Map<String, dynamic>.unmodifiable(json),
+  );
 }
 
 class CommerceAnalyticsDashboard {
@@ -544,7 +615,10 @@ class CommerceAnalyticsDashboard {
         cancellationRate: _readNumber(json, 'cancellationRate'),
         refundRate: _readNumber(json, 'refundRate'),
         daily: commerceJsonList(json['daily'], label: 'Analytics daily'),
-        topProducts: commerceJsonList(json['topProducts'], label: 'Top products'),
+        topProducts: commerceJsonList(
+          json['topProducts'],
+          label: 'Top products',
+        ),
         stores: commerceJsonList(json['stores'], label: 'Store performance'),
         coupons: commerceJsonList(json['coupons'], label: 'Coupon performance'),
       );

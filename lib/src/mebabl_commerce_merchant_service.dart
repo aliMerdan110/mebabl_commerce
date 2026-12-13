@@ -30,9 +30,9 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       '${_merchantStorePath(storeId)}/my-access',
       authMode: MebablAuthMode.user,
     );
-    return MerchantStoreAccess.fromJson(commerceJsonMap(
-      response.data, label: 'Merchant store access',
-    ));
+    return MerchantStoreAccess.fromJson(
+      commerceJsonMap(response.data, label: 'Merchant store access'),
+    );
   }
 
   Future<void> updateMerchantStoreProfile({
@@ -43,6 +43,10 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     String? contactPhone,
     num defaultShippingFee = 0,
     num? freeShippingThreshold,
+    String? logoMediaAssetId,
+    String? bannerMediaAssetId,
+    bool removeLogo = false,
+    bool removeBanner = false,
   }) async {
     _merchantRequireId(storeId, 'storeId');
     _merchantRequireText(name, 'name', 160);
@@ -53,6 +57,18 @@ extension MebablCommerceMerchantService on MebablCommerceService {
         (contactPhone?.length ?? 0) > 32) {
       throw ArgumentError('Store profile or shipping values are invalid.');
     }
+    if ((removeLogo && (logoMediaAssetId?.trim().isNotEmpty ?? false)) ||
+        (removeBanner && (bannerMediaAssetId?.trim().isNotEmpty ?? false))) {
+      throw ArgumentError(
+        'A store image cannot be replaced and removed in the same request.',
+      );
+    }
+    if (logoMediaAssetId != null && logoMediaAssetId.trim().isEmpty) {
+      throw ArgumentError.value(logoMediaAssetId, 'logoMediaAssetId');
+    }
+    if (bannerMediaAssetId != null && bannerMediaAssetId.trim().isEmpty) {
+      throw ArgumentError.value(bannerMediaAssetId, 'bannerMediaAssetId');
+    }
     await core.http.put(
       _merchantStorePath(storeId),
       data: {
@@ -62,6 +78,10 @@ extension MebablCommerceMerchantService on MebablCommerceService {
         'ContactPhone': _merchantOptional(contactPhone),
         'DefaultShippingFee': defaultShippingFee,
         'FreeShippingThreshold': freeShippingThreshold,
+        'LogoMediaAssetId': _merchantOptional(logoMediaAssetId),
+        'BannerMediaAssetId': _merchantOptional(bannerMediaAssetId),
+        'RemoveLogo': removeLogo,
+        'RemoveBanner': removeBanner,
       },
       authMode: MebablAuthMode.user,
     );
@@ -100,7 +120,8 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     required String role,
   }) async {
     _merchantRequireId(storeId, 'storeId');
-    if (accountId != null && userId != null &&
+    if (accountId != null &&
+        userId != null &&
         accountId.trim() != userId.trim()) {
       throw ArgumentError(
         'Pass either accountId or the legacy userId alias, not different values.',
@@ -148,7 +169,12 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       authMode: MebablAuthMode.user,
     );
     return commerceJsonList(response.data, label: 'Merchant products')
-        .map(MerchantStoreProduct.fromJson)
+        .map(
+          (item) => MerchantStoreProduct.fromJson(
+            item,
+            resolveMediaUrl: (value) => core.http.resolveUrl(value).toString(),
+          ),
+        )
         .where((product) => product.id.isNotEmpty)
         .toList(growable: false);
   }
@@ -167,11 +193,19 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     bool trackInventory = true,
   }) async {
     _merchantRequireId(storeId, 'storeId');
-    _merchantValidateProduct(name, price, currency, stockQuantity, compareAtPrice);
+    _merchantValidateProduct(
+      name,
+      price,
+      currency,
+      stockQuantity,
+      compareAtPrice,
+    );
     if ((description?.length ?? 0) > 4000 ||
         (sku?.trim().length ?? 0) > 80 ||
         (slug?.trim().length ?? 0) > 190) {
-      throw ArgumentError('Product description, SKU or slug exceeds backend limits.');
+      throw ArgumentError(
+        'Product description, SKU or slug exceeds backend limits.',
+      );
     }
     final response = await core.http.post(
       '${_merchantStorePath(storeId)}/products',
@@ -192,13 +226,18 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     return _merchantCreatedId(response.data, 'product');
   }
 
+  /// Updates product catalog fields. Inventory is not changed by this route;
+  /// use [adjustMerchantProductInventory] for stock ledger operations.
   Future<void> updateMerchantProduct({
     required String storeId,
     required String productId,
     required String name,
     required num price,
     required String currency,
-    required int stockQuantity,
+    @Deprecated(
+      'This legacy argument is ignored by the backend. Use adjustMerchantProductInventory.',
+    )
+    int stockQuantity = 0,
     required bool isActive,
     String? description,
     String? sku,
@@ -209,11 +248,15 @@ extension MebablCommerceMerchantService on MebablCommerceService {
   }) async {
     _merchantRequireId(storeId, 'storeId');
     _merchantRequireId(productId, 'productId');
-    _merchantValidateProduct(name, price, currency, stockQuantity, compareAtPrice);
+    // The backend retains StockQuantity on its legacy request DTO but ignores
+    // it: physical stock can only change through the inventory ledger APIs.
+    _merchantValidateProduct(name, price, currency, 0, compareAtPrice);
     if ((description?.length ?? 0) > 4000 ||
         (sku?.trim().length ?? 0) > 80 ||
         (slug?.trim().length ?? 0) > 190) {
-      throw ArgumentError('Product description, SKU or slug exceeds backend limits.');
+      throw ArgumentError(
+        'Product description, SKU or slug exceeds backend limits.',
+      );
     }
     await core.http.put(
       _merchantProductPath(storeId, productId),
@@ -221,7 +264,6 @@ extension MebablCommerceMerchantService on MebablCommerceService {
         'Name': name.trim(),
         'Price': price,
         'Currency': currency.trim().toUpperCase(),
-        'StockQuantity': stockQuantity,
         'IsActive': isActive,
         'Description': _merchantOptional(description),
         'Sku': _merchantOptional(sku),
@@ -247,7 +289,9 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     );
   }
 
-  Future<List<MerchantProductCategory>> getMerchantCategories(String storeId) async {
+  Future<List<MerchantProductCategory>> getMerchantCategories(
+    String storeId,
+  ) async {
     _merchantRequireId(storeId, 'storeId');
     final response = await core.http.get(
       '${_merchantStorePath(storeId)}/categories',
@@ -332,6 +376,7 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     );
     return ProductVariantCatalog.fromJson(
       commerceJsonMap(response.data, label: 'Managed product variants'),
+      resolveMediaUrl: (value) => core.http.resolveUrl(value).toString(),
     );
   }
 
@@ -347,7 +392,9 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     _merchantRequireId(productId, 'productId');
     _merchantRequireText(name, 'name', 80);
     if (values.isEmpty || values.length > 100 || position < 0) {
-      throw ArgumentError('An option requires 1–100 values and a non-negative position.');
+      throw ArgumentError(
+        'An option requires 1–100 values and a non-negative position.',
+      );
     }
     final response = await core.http.post(
       '${_merchantProductPath(storeId, productId)}/options',
@@ -377,7 +424,11 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     if (position < 0) throw ArgumentError.value(position, 'position');
     await core.http.put(
       '${_merchantProductPath(storeId, productId)}/options/${Uri.encodeComponent(optionId)}',
-      data: {'Name': name.trim(), 'Position': position, 'IsRequired': isRequired},
+      data: {
+        'Name': name.trim(),
+        'Position': position,
+        'IsRequired': isRequired,
+      },
       authMode: MebablAuthMode.user,
     );
   }
@@ -396,7 +447,9 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     }
     final response = await core.http.post(
       '${_merchantProductPath(storeId, productId)}/options/${Uri.encodeComponent(optionId)}/values',
-      data: {'Values': values.map((value) => value.toJson()).toList(growable: false)},
+      data: {
+        'Values': values.map((value) => value.toJson()).toList(growable: false),
+      },
       authMode: MebablAuthMode.user,
     );
     final body = commerceJsonMap(response.data, label: 'Added option values');
@@ -413,7 +466,12 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     required String value,
     required int position,
   }) async {
-    for (final entry in {'storeId': storeId, 'productId': productId, 'optionId': optionId, 'valueId': valueId}.entries) {
+    for (final entry in {
+      'storeId': storeId,
+      'productId': productId,
+      'optionId': optionId,
+      'valueId': valueId,
+    }.entries) {
       _merchantRequireId(entry.value, entry.key);
     }
     _merchantRequireText(value, 'value', 100);
@@ -431,7 +489,12 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     required String optionId,
     required String valueId,
   }) async {
-    for (final entry in {'storeId': storeId, 'productId': productId, 'optionId': optionId, 'valueId': valueId}.entries) {
+    for (final entry in {
+      'storeId': storeId,
+      'productId': productId,
+      'optionId': optionId,
+      'valueId': valueId,
+    }.entries) {
       _merchantRequireId(entry.value, entry.key);
     }
     await core.http.delete(
@@ -445,7 +508,11 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     required String productId,
     required String optionId,
   }) async {
-    for (final entry in {'storeId': storeId, 'productId': productId, 'optionId': optionId}.entries) {
+    for (final entry in {
+      'storeId': storeId,
+      'productId': productId,
+      'optionId': optionId,
+    }.entries) {
       _merchantRequireId(entry.value, entry.key);
     }
     await core.http.delete(
@@ -471,9 +538,12 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     _merchantRequireId(storeId, 'storeId');
     _merchantRequireId(productId, 'productId');
     _merchantRequireText(sku, 'sku', 80);
-    if (optionValueIds.isEmpty || optionValueIds.length > 20 ||
-        stockQuantity < 0 || (weightGrams != null && weightGrams < 0) ||
-        (price != null && price < 0) || (compareAtPrice != null && compareAtPrice < 0)) {
+    if (optionValueIds.isEmpty ||
+        optionValueIds.length > 20 ||
+        stockQuantity < 0 ||
+        (weightGrams != null && weightGrams < 0) ||
+        (price != null && price < 0) ||
+        (compareAtPrice != null && compareAtPrice < 0)) {
       throw ArgumentError('Product variant values are invalid.');
     }
     final response = await core.http.post(
@@ -508,13 +578,19 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     required bool isActive,
     bool? trackInventory,
   }) async {
-    for (final entry in {'storeId': storeId, 'productId': productId, 'variantId': variantId}.entries) {
+    for (final entry in {
+      'storeId': storeId,
+      'productId': productId,
+      'variantId': variantId,
+    }.entries) {
       _merchantRequireId(entry.value, entry.key);
     }
     _merchantRequireText(displayName, 'displayName', 200);
     _merchantRequireText(sku, 'sku', 80);
-    if ((barcode?.length ?? 0) > 64 || (weightGrams != null && weightGrams < 0) ||
-        (price != null && price < 0) || (compareAtPrice != null && compareAtPrice < 0)) {
+    if ((barcode?.length ?? 0) > 64 ||
+        (weightGrams != null && weightGrams < 0) ||
+        (price != null && price < 0) ||
+        (compareAtPrice != null && compareAtPrice < 0)) {
       throw ArgumentError('Product variant values are invalid.');
     }
     await core.http.put(
@@ -538,7 +614,11 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     required String productId,
     required String variantId,
   }) async {
-    for (final entry in {'storeId': storeId, 'productId': productId, 'variantId': variantId}.entries) {
+    for (final entry in {
+      'storeId': storeId,
+      'productId': productId,
+      'variantId': variantId,
+    }.entries) {
       _merchantRequireId(entry.value, entry.key);
     }
     await core.http.delete(
@@ -573,7 +653,10 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       },
       authMode: MebablAuthMode.user,
     );
-    final body = commerceJsonMap(response.data, label: 'Product inventory adjustment');
+    final body = commerceJsonMap(
+      response.data,
+      label: 'Product inventory adjustment',
+    );
     final quantity = body['stockQuantity'] ?? body['StockQuantity'];
     if (quantity is num) return quantity.toInt();
     return int.tryParse(quantity?.toString() ?? '') ?? 0;
@@ -588,7 +671,11 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     required String idempotencyKey,
     String? notes,
   }) async {
-    for (final entry in {'storeId': storeId, 'productId': productId, 'variantId': variantId}.entries) {
+    for (final entry in {
+      'storeId': storeId,
+      'productId': productId,
+      'variantId': variantId,
+    }.entries) {
       _merchantRequireId(entry.value, entry.key);
     }
     _merchantRequireText(idempotencyKey, 'idempotencyKey', 160);
@@ -607,7 +694,10 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       },
       authMode: MebablAuthMode.user,
     );
-    final body = commerceJsonMap(response.data, label: 'Variant inventory adjustment');
+    final body = commerceJsonMap(
+      response.data,
+      label: 'Variant inventory adjustment',
+    );
     final quantity = body['stockQuantity'] ?? body['StockQuantity'];
     if (quantity is num) return quantity.toInt();
     return int.tryParse(quantity?.toString() ?? '') ?? 0;
@@ -621,7 +711,11 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     int? initialStockQuantity,
     String? notes,
   }) async {
-    for (final entry in {'storeId': storeId, 'productId': productId, 'variantId': variantId}.entries) {
+    for (final entry in {
+      'storeId': storeId,
+      'productId': productId,
+      'variantId': variantId,
+    }.entries) {
       _merchantRequireId(entry.value, entry.key);
     }
     if (initialStockQuantity != null && initialStockQuantity < 0) {
@@ -636,7 +730,10 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       },
       authMode: MebablAuthMode.user,
     );
-    final body = commerceJsonMap(response.data, label: 'Variant inventory tracking');
+    final body = commerceJsonMap(
+      response.data,
+      label: 'Variant inventory tracking',
+    );
     final quantity = body['stockQuantity'] ?? body['StockQuantity'];
     if (quantity is num) return quantity.toInt();
     return int.tryParse(quantity?.toString() ?? '') ?? 0;
@@ -656,9 +753,10 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       queryParameters: {'page': page, 'pageSize': pageSize},
       authMode: MebablAuthMode.user,
     );
-    return commerceJsonList(response.data, label: 'Inventory movements')
-        .map(MerchantInventoryMovement.fromJson)
-        .toList(growable: false);
+    return commerceJsonList(
+      response.data,
+      label: 'Inventory movements',
+    ).map(MerchantInventoryMovement.fromJson).toList(growable: false);
   }
 
   /// Lists the store-managed gallery and its Media V1 asset identifiers.
@@ -673,12 +771,17 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       authMode: MebablAuthMode.user,
     );
     return commerceJsonList(response.data, label: 'Merchant product images')
-        .map(CommerceProductImage.fromJson)
+        .map(
+          (item) => CommerceProductImage.fromJson(
+            item,
+            resolveUrl: (value) => core.http.resolveUrl(value).toString(),
+          ),
+        )
         .toList(growable: false);
   }
 
   /// Attaches a ready MediaAsset uploaded through mebabl_storage.
-  /// The API accepts MediaAssetId only; legacy StoredFile IDs are not accepted.
+  /// The API accepts Project MediaAssetId references only.
   Future<String> attachMerchantProductImage({
     required String storeId,
     required String productId,
@@ -691,7 +794,8 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     _merchantRequireId(productId, 'productId');
     _merchantRequireId(mediaAssetId, 'mediaAssetId');
     if (sortOrder < 0) throw ArgumentError.value(sortOrder, 'sortOrder');
-    if ((altText?.length ?? 0) > 500) throw ArgumentError('altText cannot exceed 500 characters.');
+    if ((altText?.length ?? 0) > 500)
+      throw ArgumentError('altText cannot exceed 500 characters.');
     final response = await core.http.post(
       CommerceApiRoutes.merchantProductImages(storeId, productId),
       data: {
@@ -712,7 +816,11 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     required int sortOrder,
     String? altText,
   }) async {
-    for (final entry in {'storeId': storeId, 'productId': productId, 'imageId': imageId}.entries) {
+    for (final entry in {
+      'storeId': storeId,
+      'productId': productId,
+      'imageId': imageId,
+    }.entries) {
       _merchantRequireId(entry.value, entry.key);
     }
     if (sortOrder < 0 || (altText?.length ?? 0) > 500) {
@@ -730,7 +838,11 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     required String productId,
     required String imageId,
   }) async {
-    for (final entry in {'storeId': storeId, 'productId': productId, 'imageId': imageId}.entries) {
+    for (final entry in {
+      'storeId': storeId,
+      'productId': productId,
+      'imageId': imageId,
+    }.entries) {
       _merchantRequireId(entry.value, entry.key);
     }
     await core.http.delete(
@@ -751,9 +863,10 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       CommerceApiRoutes.merchantProductVideos(storeId, productId),
       authMode: MebablAuthMode.user,
     );
-    return commerceJsonList(response.data, label: 'Merchant product videos')
-        .map(MerchantProductVideo.fromJson)
-        .toList(growable: false);
+    return commerceJsonList(
+      response.data,
+      label: 'Merchant product videos',
+    ).map(MerchantProductVideo.fromJson).toList(growable: false);
   }
 
   Future<String> attachMerchantProductVideo({
@@ -763,7 +876,11 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     String? caption,
     int? sortOrder,
   }) async {
-    for (final entry in {'storeId': storeId, 'productId': productId, 'mediaAssetId': mediaAssetId}.entries) {
+    for (final entry in {
+      'storeId': storeId,
+      'productId': productId,
+      'mediaAssetId': mediaAssetId,
+    }.entries) {
       _merchantRequireId(entry.value, entry.key);
     }
     if ((caption?.length ?? 0) > 500 || (sortOrder != null && sortOrder < 0)) {
@@ -788,7 +905,11 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     String? caption,
     required int sortOrder,
   }) async {
-    for (final entry in {'storeId': storeId, 'productId': productId, 'productVideoId': productVideoId}.entries) {
+    for (final entry in {
+      'storeId': storeId,
+      'productId': productId,
+      'productVideoId': productVideoId,
+    }.entries) {
       _merchantRequireId(entry.value, entry.key);
     }
     if ((caption?.length ?? 0) > 500 || sortOrder < 0) {
@@ -806,7 +927,11 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     required String productId,
     required String productVideoId,
   }) async {
-    for (final entry in {'storeId': storeId, 'productId': productId, 'productVideoId': productVideoId}.entries) {
+    for (final entry in {
+      'storeId': storeId,
+      'productId': productId,
+      'productVideoId': productVideoId,
+    }.entries) {
       _merchantRequireId(entry.value, entry.key);
     }
     await core.http.delete(
@@ -819,16 +944,20 @@ extension MebablCommerceMerchantService on MebablCommerceService {
   // Customer and merchant order lifecycle
   // ---------------------------------------------------------------------------
 
-  Future<List<CustomerCommerceOrder>> getMyCommerceOrders({int page = 1, int pageSize = 30}) async {
+  Future<List<CustomerCommerceOrder>> getMyCommerceOrders({
+    int page = 1,
+    int pageSize = 30,
+  }) async {
     _merchantValidatePage(page, pageSize);
     final response = await core.http.get(
       CommerceApiRoutes.myCommerceOrders,
       queryParameters: {'page': page, 'pageSize': pageSize},
       authMode: MebablAuthMode.user,
     );
-    return commerceJsonList(response.data, label: 'Customer commerce orders')
-        .map(CustomerCommerceOrder.fromJson)
-        .toList(growable: false);
+    return commerceJsonList(
+      response.data,
+      label: 'Customer commerce orders',
+    ).map(CustomerCommerceOrder.fromJson).toList(growable: false);
   }
 
   Future<CommerceOrderTracking> getCustomerOrderTracking(String orderId) async {
@@ -842,7 +971,10 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     );
   }
 
-  Future<void> cancelCustomerOrder({required String orderId, required String reason}) async {
+  Future<void> cancelCustomerOrder({
+    required String orderId,
+    required String reason,
+  }) async {
     _merchantRequireId(orderId, 'orderId');
     _merchantRequireText(reason, 'reason', 500);
     await core.http.post(
@@ -876,9 +1008,10 @@ extension MebablCommerceMerchantService on MebablCommerceService {
       },
       authMode: MebablAuthMode.user,
     );
-    return commerceJsonList(response.data, label: 'Merchant orders')
-        .map(MerchantOrderSummary.fromJson)
-        .toList(growable: false);
+    return commerceJsonList(
+      response.data,
+      label: 'Merchant orders',
+    ).map(MerchantOrderSummary.fromJson).toList(growable: false);
   }
 
   Future<MerchantOrderDetails> getMerchantOrder(String merchantOrderId) async {
@@ -934,8 +1067,7 @@ extension MebablCommerceMerchantService on MebablCommerceService {
         'Carrier': carrier.trim(),
         'TrackingNumber': _merchantOptional(trackingNumber),
         'TrackingUrl': _merchantOptional(trackingUrl),
-        'AssignedCourierAccountId':
-            _merchantOptional(assignedCourierAccountId),
+        'AssignedCourierAccountId': _merchantOptional(assignedCourierAccountId),
         // Legacy projection assignment remains accepted by the current API.
         'AssignedCourierUserId': _merchantOptional(assignedCourierUserId),
         'EstimatedDeliveryAt': estimatedDeliveryAt?.toUtc().toIso8601String(),
@@ -945,16 +1077,20 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     return _merchantCreatedId(response.data, 'shipment');
   }
 
-  Future<List<AssignedDeliveryTask>> getMyAssignedShipments({int page = 1, int pageSize = 30}) async {
+  Future<List<AssignedDeliveryTask>> getMyAssignedShipments({
+    int page = 1,
+    int pageSize = 30,
+  }) async {
     _merchantValidatePage(page, pageSize);
     final response = await core.http.get(
       CommerceApiRoutes.assignedShipments,
       queryParameters: {'page': page, 'pageSize': pageSize},
       authMode: MebablAuthMode.user,
     );
-    return commerceJsonList(response.data, label: 'Assigned shipments')
-        .map(AssignedDeliveryTask.fromJson)
-        .toList(growable: false);
+    return commerceJsonList(
+      response.data,
+      label: 'Assigned shipments',
+    ).map(AssignedDeliveryTask.fromJson).toList(growable: false);
   }
 
   Future<void> updateCommerceShipmentStatus({
@@ -976,35 +1112,47 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     required String shipmentId,
     required String recipientName,
     String proofType = 'Photo',
-    String? evidenceStorageFileId,
-    String? signatureStorageFileId,
+    String? evidenceMediaAssetId,
+    String? signatureMediaAssetId,
     String? notes,
     num cashCollectedAmount = 0,
   }) async {
     _merchantRequireId(shipmentId, 'shipmentId');
     _merchantRequireText(recipientName, 'recipientName', 160);
-    if (!const {'Photo', 'Signature', 'PhotoAndSignature'}.contains(proofType)) {
+    if (!const {
+      'Photo',
+      'Signature',
+      'PhotoAndSignature',
+    }.contains(proofType)) {
       throw ArgumentError.value(proofType, 'proofType');
     }
     if ((proofType == 'Photo' &&
-            (evidenceStorageFileId == null || evidenceStorageFileId.trim().isEmpty)) ||
+            (evidenceMediaAssetId == null ||
+                evidenceMediaAssetId.trim().isEmpty)) ||
         (proofType == 'Signature' &&
-            (signatureStorageFileId == null || signatureStorageFileId.trim().isEmpty)) ||
+            (signatureMediaAssetId == null ||
+                signatureMediaAssetId.trim().isEmpty)) ||
         (proofType == 'PhotoAndSignature' &&
-            ((evidenceStorageFileId == null || evidenceStorageFileId.trim().isEmpty) ||
-                (signatureStorageFileId == null || signatureStorageFileId.trim().isEmpty)))) {
-      throw ArgumentError('Evidence files must match the selected delivery proof type.');
+            ((evidenceMediaAssetId == null ||
+                    evidenceMediaAssetId.trim().isEmpty) ||
+                (signatureMediaAssetId == null ||
+                    signatureMediaAssetId.trim().isEmpty)))) {
+      throw ArgumentError(
+        'Evidence files must match the selected delivery proof type.',
+      );
     }
     if ((notes?.length ?? 0) > 1000 || cashCollectedAmount < 0) {
-      throw ArgumentError('Delivery proof notes or cash collection amount are invalid.');
+      throw ArgumentError(
+        'Delivery proof notes or cash collection amount are invalid.',
+      );
     }
     final response = await core.http.post(
       CommerceApiRoutes.shipmentDeliveryProof(shipmentId),
       data: {
         'RecipientName': recipientName.trim(),
         'ProofType': proofType,
-        'EvidenceStorageFileId': _merchantOptional(evidenceStorageFileId),
-        'SignatureStorageFileId': _merchantOptional(signatureStorageFileId),
+        'EvidenceMediaAssetId': _merchantOptional(evidenceMediaAssetId),
+        'SignatureMediaAssetId': _merchantOptional(signatureMediaAssetId),
         'Notes': _merchantOptional(notes),
         'CashCollectedAmount': cashCollectedAmount,
       },
@@ -1063,21 +1211,31 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     _merchantRequireText(name, 'name', 160);
     _merchantRequireText(triggerType, 'triggerType', 24);
     _merchantRequireText(discountType, 'discountType', 24);
-    if (discountValue <= 0 || minimumOrderAmount < 0 ||
+    if (discountValue <= 0 ||
+        minimumOrderAmount < 0 ||
         (maximumDiscountAmount != null && maximumDiscountAmount < 0) ||
-        (startsAtUtc != null && endsAtUtc != null && !endsAtUtc.isAfter(startsAtUtc))) {
+        (startsAtUtc != null &&
+            endsAtUtc != null &&
+            !endsAtUtc.isAfter(startsAtUtc))) {
       throw ArgumentError('Promotion values or date range are invalid.');
     }
     final response = await core.http.post(
       '${_merchantStorePath(storeId)}/promotions',
       data: _merchantPromotionBody(
-        name: name, triggerType: triggerType, discountType: discountType,
-        discountValue: discountValue, code: code, description: description,
+        name: name,
+        triggerType: triggerType,
+        discountType: discountType,
+        discountValue: discountValue,
+        code: code,
+        description: description,
         minimumOrderAmount: minimumOrderAmount,
         maximumDiscountAmount: maximumDiscountAmount,
-        startsAtUtc: startsAtUtc, endsAtUtc: endsAtUtc,
-        usageLimit: usageLimit, perCustomerUsageLimit: perCustomerUsageLimit,
-        priority: priority, appliesToAllProducts: appliesToAllProducts,
+        startsAtUtc: startsAtUtc,
+        endsAtUtc: endsAtUtc,
+        usageLimit: usageLimit,
+        perCustomerUsageLimit: perCustomerUsageLimit,
+        priority: priority,
+        appliesToAllProducts: appliesToAllProducts,
         productIds: productIds,
       ),
       authMode: MebablAuthMode.user,
@@ -1107,21 +1265,31 @@ extension MebablCommerceMerchantService on MebablCommerceService {
     _merchantRequireId(storeId, 'storeId');
     _merchantRequireId(promotionId, 'promotionId');
     _merchantRequireText(name, 'name', 160);
-    if (discountValue <= 0 || minimumOrderAmount < 0 ||
+    if (discountValue <= 0 ||
+        minimumOrderAmount < 0 ||
         (maximumDiscountAmount != null && maximumDiscountAmount < 0) ||
-        (startsAtUtc != null && endsAtUtc != null && !endsAtUtc.isAfter(startsAtUtc))) {
+        (startsAtUtc != null &&
+            endsAtUtc != null &&
+            !endsAtUtc.isAfter(startsAtUtc))) {
       throw ArgumentError('Promotion values or date range are invalid.');
     }
     await core.http.put(
       '${_merchantStorePath(storeId)}/promotions/${Uri.encodeComponent(promotionId)}',
       data: _merchantPromotionBody(
-        name: name, triggerType: triggerType, discountType: discountType,
-        discountValue: discountValue, code: code, description: description,
+        name: name,
+        triggerType: triggerType,
+        discountType: discountType,
+        discountValue: discountValue,
+        code: code,
+        description: description,
         minimumOrderAmount: minimumOrderAmount,
         maximumDiscountAmount: maximumDiscountAmount,
-        startsAtUtc: startsAtUtc, endsAtUtc: endsAtUtc,
-        usageLimit: usageLimit, perCustomerUsageLimit: perCustomerUsageLimit,
-        priority: priority, appliesToAllProducts: appliesToAllProducts,
+        startsAtUtc: startsAtUtc,
+        endsAtUtc: endsAtUtc,
+        usageLimit: usageLimit,
+        perCustomerUsageLimit: perCustomerUsageLimit,
+        priority: priority,
+        appliesToAllProducts: appliesToAllProducts,
         productIds: productIds,
       ),
       authMode: MebablAuthMode.user,
@@ -1162,16 +1330,23 @@ extension MebablCommerceMerchantService on MebablCommerceService {
   }) async {
     _merchantRequireId(addressId, 'addressId');
     for (final value in [fullName, phone, line1, city, country]) {
-      if (value.trim().isEmpty) throw ArgumentError('Required address fields cannot be empty.');
+      if (value.trim().isEmpty)
+        throw ArgumentError('Required address fields cannot be empty.');
     }
     await core.http.put(
       CommerceApiRoutes.customerAddress(addressId),
       data: {
-        'FullName': fullName.trim(), 'Phone': phone.trim(), 'Line1': line1.trim(),
-        'City': city.trim(), 'Country': country.trim(),
-        'Line2': _merchantOptional(line2), 'Region': _merchantOptional(region),
-        'PostalCode': _merchantOptional(postalCode), 'Latitude': latitude,
-        'Longitude': longitude, 'IsDefault': isDefault,
+        'FullName': fullName.trim(),
+        'Phone': phone.trim(),
+        'Line1': line1.trim(),
+        'City': city.trim(),
+        'Country': country.trim(),
+        'Line2': _merchantOptional(line2),
+        'Region': _merchantOptional(region),
+        'PostalCode': _merchantOptional(postalCode),
+        'Latitude': latitude,
+        'Longitude': longitude,
+        'IsDefault': isDefault,
       },
       authMode: MebablAuthMode.user,
     );
@@ -1230,7 +1405,9 @@ String _merchantCreatedId(Object? response, String label) {
   final value = map['id'] ?? map['Id'] ?? map['productId'] ?? map['ProductId'];
   final id = value?.toString().trim();
   if (id == null || id.isEmpty) {
-    throw FormatException('The $label creation response did not include an ID.');
+    throw FormatException(
+      'The $label creation response did not include an ID.',
+    );
   }
   return id;
 }
@@ -1247,14 +1424,23 @@ void _merchantRequireText(String value, String name, int maximumLength) {
 
 void _merchantValidatePage(int page, int pageSize) {
   if (page < 1) throw ArgumentError.value(page, 'page');
-  if (pageSize < 1 || pageSize > 100) throw ArgumentError.value(pageSize, 'pageSize');
+  if (pageSize < 1 || pageSize > 100)
+    throw ArgumentError.value(pageSize, 'pageSize');
 }
 
-void _merchantValidateProduct(String name, num price, String currency,
-    int stockQuantity, num? compareAtPrice) {
+void _merchantValidateProduct(
+  String name,
+  num price,
+  String currency,
+  int stockQuantity,
+  num? compareAtPrice,
+) {
   _merchantRequireText(name, 'name', 200);
-  if (price < 0 || price > 9999999999999999.99 || stockQuantity < 0 ||
-      (compareAtPrice != null && (compareAtPrice < 0 || compareAtPrice > 9999999999999999.99)) ||
+  if (price < 0 ||
+      price > 9999999999999999.99 ||
+      stockQuantity < 0 ||
+      (compareAtPrice != null &&
+          (compareAtPrice < 0 || compareAtPrice > 9999999999999999.99)) ||
       !RegExp(r'^[A-Za-z]{3}$').hasMatch(currency.trim())) {
     throw ArgumentError('Product price, stock or currency is invalid.');
   }

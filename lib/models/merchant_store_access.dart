@@ -18,16 +18,19 @@ class MerchantStoreAccess {
   final Map<String, bool> permissions;
 
   bool get isStoreActive => storeStatus.toLowerCase() == 'active';
-  bool get isMembershipActive => isOwner || membershipStatus.toLowerCase() == 'active';
+  bool get isMembershipActive =>
+      isOwner || membershipStatus.toLowerCase() == 'active';
   bool can(String permissionCode) => permissions[permissionCode.trim()] == true;
 
   factory MerchantStoreAccess.fromJson(Map<String, dynamic> json) {
-    Object? read(String key) => json[key] ?? json['${key[0].toUpperCase()}${key.substring(1)}'];
+    Object? read(String key) =>
+        json[key] ?? json['${key[0].toUpperCase()}${key.substring(1)}'];
     final rawPermissions = read('permissions');
     final permissions = <String, bool>{};
     if (rawPermissions is Map) {
       for (final entry in rawPermissions.entries) {
-        if (entry.value is bool) permissions[entry.key.toString()] = entry.value as bool;
+        if (entry.value is bool)
+          permissions[entry.key.toString()] = entry.value as bool;
       }
     }
     return MerchantStoreAccess(

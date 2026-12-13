@@ -35,9 +35,11 @@ class Order {
       id: (json['id'] ?? json['orderId'])?.toString() ?? '',
       items: rawItems
           .whereType<Map>()
-          .map((item) => OrderItem.fromJson(
-                item.map((key, value) => MapEntry(key.toString(), value)),
-              ))
+          .map(
+            (item) => OrderItem.fromJson(
+              item.map((key, value) => MapEntry(key.toString(), value)),
+            ),
+          )
           .toList(growable: false),
       totalPrice: _number(json['totalAmount'] ?? json['totalPrice']),
       subtotal: _number(json['subtotal']),
@@ -47,13 +49,13 @@ class Order {
       discountCode: json['discountCode']?.toString(),
       currency: json['currency']?.toString() ?? '',
       status: json['status']?.toString() ?? 'Unknown',
-      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+      createdAt:
+          DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       updatedAt: DateTime.tryParse(json['updatedAt']?.toString() ?? ''),
     );
   }
 
-  static num _number(Object? value) => value is num
-      ? value
-      : num.tryParse(value?.toString() ?? '') ?? 0;
+  static num _number(Object? value) =>
+      value is num ? value : num.tryParse(value?.toString() ?? '') ?? 0;
 }

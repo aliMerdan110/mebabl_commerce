@@ -1,4 +1,33 @@
+## 4.4.0 - Core 1.6.1 alignment
+
+- Upgrade the minimum Core dependency to the published `mebabl_core ^1.6.1` release.
+- Declare the Flutter SDK floor explicitly and keep the Dart 3.8 language floor required by the package source.
+- Reconfirm the Commerce boundary: Core owns API transport, request context, URL validation and authentication-mode enforcement; Commerce owns only commerce DTOs and endpoint workflows.
+- Keep Application-scoped storefront reads, User-scoped customer/merchant operations, and server-to-server provider/carrier webhooks outside the Flutter SDK.
+- No backend migration or schema change is required by this SDK package update.
+
+## 4.3.0 - Commerce & Project Media integration
+
+- Require `mebabl_core ^1.5.1` and route product image, video and protected invoice endpoint resolution through Core's validated HTTP(S) URL resolver.
+- Product, variant, product-page and merchant product models resolve backend-relative Media content URLs consistently while preserving absolute signed CDN URLs.
+- Keep Commerce as a reference-only Media consumer: Storage uploads/processes/delivers/deletes assets; Commerce attaches `MediaAssetId` references and does not duplicate or own the underlying file.
+- Document private product images/videos versus public store logo/banner assets, readiness requirements and backend-enforced media limits.
+- Remove unused duplicate Commerce Media models left in the source tree but not exported by the public package API.
+- Deprecate the legacy `stockQuantity` argument on product updates; use inventory-ledger adjustment APIs for stock changes.
+
+## 4.2.0
+
+- Make historical verification and driver document media references nullable while retaining new MediaAsset upload requirements.
+- Keep legacy StoredFile-backed document records readable without fabricating MediaAsset identifiers.
+
 # Changelog
+
+## 4.1.0 - Commerce Project Media unification
+
+- Migrated reviews, merchant verification documents, driver documents, store branding, shipment labels and delivery proofs to `MediaAssetId`.
+- Updated typed DTOs and request payloads to match the unified backend contracts.
+- Removed legacy `StoredFileId` and `StorageFileId` SDK contracts.
+
 
 ## 4.0.1 - Analyzer cleanup
 

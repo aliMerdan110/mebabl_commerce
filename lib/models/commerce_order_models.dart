@@ -75,9 +75,10 @@ class CustomerCommerceOrder {
         currency: _str(json, 'currency'),
         createdAt: _date(json, 'createdAt'),
         customerConfirmedAt: _date(json, 'customerConfirmedAt'),
-        merchantOrders: _list(json, 'merchantOrders')
-            .map(CustomerMerchantOrderBrief.fromJson)
-            .toList(growable: false),
+        merchantOrders: _list(
+          json,
+          'merchantOrders',
+        ).map(CustomerMerchantOrderBrief.fromJson).toList(growable: false),
       );
 }
 
@@ -91,8 +92,8 @@ class ShipmentTracking {
   final DateTime? shippedAt;
   final DateTime? deliveredAt;
   final String? recipientName;
-  final String? evidenceStorageFileId;
-  final String? signatureStorageFileId;
+  final String? evidenceMediaAssetId;
+  final String? signatureMediaAssetId;
   final DateTime? customerConfirmedAt;
 
   const ShipmentTracking({
@@ -105,25 +106,25 @@ class ShipmentTracking {
     this.shippedAt,
     this.deliveredAt,
     this.recipientName,
-    this.evidenceStorageFileId,
-    this.signatureStorageFileId,
+    this.evidenceMediaAssetId,
+    this.signatureMediaAssetId,
     this.customerConfirmedAt,
   });
 
   factory ShipmentTracking.fromJson(CommerceJson json) => ShipmentTracking(
-        id: _str(json, 'id'),
-        carrier: _str(json, 'carrier'),
-        trackingNumber: _nullableStr(json, 'trackingNumber'),
-        trackingUrl: _nullableStr(json, 'trackingUrl'),
-        status: _str(json, 'status'),
-        estimatedDeliveryAt: _date(json, 'estimatedDeliveryAt'),
-        shippedAt: _date(json, 'shippedAt'),
-        deliveredAt: _date(json, 'deliveredAt'),
-        recipientName: _nullableStr(json, 'recipientName'),
-        evidenceStorageFileId: _nullableStr(json, 'evidenceStorageFileId'),
-        signatureStorageFileId: _nullableStr(json, 'signatureStorageFileId'),
-        customerConfirmedAt: _date(json, 'customerConfirmedAt'),
-      );
+    id: _str(json, 'id'),
+    carrier: _str(json, 'carrier'),
+    trackingNumber: _nullableStr(json, 'trackingNumber'),
+    trackingUrl: _nullableStr(json, 'trackingUrl'),
+    status: _str(json, 'status'),
+    estimatedDeliveryAt: _date(json, 'estimatedDeliveryAt'),
+    shippedAt: _date(json, 'shippedAt'),
+    deliveredAt: _date(json, 'deliveredAt'),
+    recipientName: _nullableStr(json, 'recipientName'),
+    evidenceMediaAssetId: _nullableStr(json, 'evidenceMediaAssetId'),
+    signatureMediaAssetId: _nullableStr(json, 'signatureMediaAssetId'),
+    customerConfirmedAt: _date(json, 'customerConfirmedAt'),
+  );
 }
 
 class MerchantOrderTracking {
@@ -159,9 +160,10 @@ class MerchantOrderTracking {
         shippingAmount: _num(json, 'shippingAmount'),
         discountAmount: _num(json, 'discountAmount'),
         totalAmount: _num(json, 'totalAmount'),
-        shipments: _list(json, 'shipments')
-            .map(ShipmentTracking.fromJson)
-            .toList(growable: false),
+        shipments: _list(
+          json,
+          'shipments',
+        ).map(ShipmentTracking.fromJson).toList(growable: false),
       );
 }
 
@@ -185,14 +187,14 @@ class OrderStatusEvent {
   });
 
   factory OrderStatusEvent.fromJson(CommerceJson json) => OrderStatusEvent(
-        id: _str(json, 'id'),
-        entityType: _str(json, 'entityType'),
-        fromStatus: _str(json, 'fromStatus'),
-        toStatus: _str(json, 'toStatus'),
-        actorRole: _str(json, 'actorRole'),
-        notes: _nullableStr(json, 'notes'),
-        createdAt: _date(json, 'createdAt'),
-      );
+    id: _str(json, 'id'),
+    entityType: _str(json, 'entityType'),
+    fromStatus: _str(json, 'fromStatus'),
+    toStatus: _str(json, 'toStatus'),
+    actorRole: _str(json, 'actorRole'),
+    notes: _nullableStr(json, 'notes'),
+    createdAt: _date(json, 'createdAt'),
+  );
 }
 
 class CommerceOrderTracking {
@@ -245,12 +247,14 @@ class CommerceOrderTracking {
         currency: _str(json, 'currency'),
         createdAt: _date(json, 'createdAt'),
         customerConfirmedAt: _date(json, 'customerConfirmedAt'),
-        merchantOrders: _list(json, 'merchantOrders')
-            .map(MerchantOrderTracking.fromJson)
-            .toList(growable: false),
-        history: _list(json, 'history')
-            .map(OrderStatusEvent.fromJson)
-            .toList(growable: false),
+        merchantOrders: _list(
+          json,
+          'merchantOrders',
+        ).map(MerchantOrderTracking.fromJson).toList(growable: false),
+        history: _list(
+          json,
+          'history',
+        ).map(OrderStatusEvent.fromJson).toList(growable: false),
       );
 }
 
@@ -291,7 +295,8 @@ class MerchantOrderSummary {
     this.createdAt,
   });
 
-  factory MerchantOrderSummary.fromJson(CommerceJson json) => MerchantOrderSummary(
+  factory MerchantOrderSummary.fromJson(CommerceJson json) =>
+      MerchantOrderSummary(
         id: _str(json, 'id'),
         orderId: _str(json, 'orderId'),
         orderNumber: _str(json, 'orderNumber'),
@@ -333,15 +338,15 @@ class MerchantOrderLine {
   });
 
   factory MerchantOrderLine.fromJson(CommerceJson json) => MerchantOrderLine(
-        productId: _str(json, 'productId'),
-        productName: _str(json, 'productName'),
-        sku: _nullableStr(json, 'sku'),
-        quantity: _num(json, 'quantity').toInt(),
-        unitPrice: _num(json, 'unitPrice'),
-        totalPrice: _num(json, 'totalPrice'),
-        variantName: _nullableStr(json, 'variantName'),
-        discountAmount: _num(json, 'discountAmount'),
-      );
+    productId: _str(json, 'productId'),
+    productName: _str(json, 'productName'),
+    sku: _nullableStr(json, 'sku'),
+    quantity: _num(json, 'quantity').toInt(),
+    unitPrice: _num(json, 'unitPrice'),
+    totalPrice: _num(json, 'totalPrice'),
+    variantName: _nullableStr(json, 'variantName'),
+    discountAmount: _num(json, 'discountAmount'),
+  );
 }
 
 class MerchantOrderDetails {
@@ -393,7 +398,8 @@ class MerchantOrderDetails {
     required this.shipments,
   });
 
-  factory MerchantOrderDetails.fromJson(CommerceJson json) => MerchantOrderDetails(
+  factory MerchantOrderDetails.fromJson(CommerceJson json) =>
+      MerchantOrderDetails(
         id: _str(json, 'id'),
         orderId: _str(json, 'orderId'),
         orderNumber: _str(json, 'orderNumber'),
@@ -414,8 +420,14 @@ class MerchantOrderDetails {
         postalCode: _nullableStr(json, 'postalCode'),
         country: _str(json, 'country'),
         customerNotes: _nullableStr(json, 'customerNotes'),
-        items: _list(json, 'items').map(MerchantOrderLine.fromJson).toList(growable: false),
-        shipments: _list(json, 'shipments').map(ShipmentTracking.fromJson).toList(growable: false),
+        items: _list(
+          json,
+          'items',
+        ).map(MerchantOrderLine.fromJson).toList(growable: false),
+        shipments: _list(
+          json,
+          'shipments',
+        ).map(ShipmentTracking.fromJson).toList(growable: false),
       );
 }
 
@@ -468,7 +480,8 @@ class AssignedDeliveryTask {
     required this.items,
   });
 
-  factory AssignedDeliveryTask.fromJson(CommerceJson json) => AssignedDeliveryTask(
+  factory AssignedDeliveryTask.fromJson(CommerceJson json) =>
+      AssignedDeliveryTask(
         shipmentId: _str(json, 'shipmentId'),
         merchantOrderId: _str(json, 'merchantOrderId'),
         orderId: _str(json, 'orderId'),
@@ -490,14 +503,18 @@ class AssignedDeliveryTask {
         region: _nullableStr(json, 'region'),
         postalCode: _nullableStr(json, 'postalCode'),
         country: _str(json, 'country'),
-        items: _list(json, 'items').map(MerchantOrderLine.fromJson).toList(growable: false),
+        items: _list(
+          json,
+          'items',
+        ).map(MerchantOrderLine.fromJson).toList(growable: false),
       );
 }
 
 Object? _read(CommerceJson json, String key) =>
     json[key] ?? json['${key[0].toUpperCase()}${key.substring(1)}'];
 
-String _str(CommerceJson json, String key) => _read(json, key)?.toString() ?? '';
+String _str(CommerceJson json, String key) =>
+    _read(json, key)?.toString() ?? '';
 
 String? _nullableStr(CommerceJson json, String key) {
   final value = _read(json, key)?.toString().trim();

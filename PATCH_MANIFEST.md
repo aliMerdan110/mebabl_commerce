@@ -1,10 +1,23 @@
-# Commerce SDK 3.0.0 core contract update
+# Commerce SDK 4.4.0 — Commerce & Project Media integration
 
-This archive contains only files changed or added by this update. It is an overlay for the root of the existing `mebabl_commerce` package.
+This archive is the complete `mebabl_commerce` package. Replace the existing package directory with this folder rather than overlaying it on older files.
 
-1. Extract the archive into the existing `mebabl_commerce/` directory and allow file replacement.
-2. Apply the deletion listed in `DELETE_FILES.txt`; ZIP overlays do not represent file deletions.
-3. Keep the existing `mebabl_core` dependency at `^1.4.0`.
-4. Run `flutter pub get`, `dart format lib test`, `flutter analyze`, and `flutter test` from the package root.
+- Requires `mebabl_core: ^1.6.1`.
+- All media upload, processing, delivery links and physical deletion remain owned by `mebabl_storage`.
+- Product images/videos are attached by `MediaAssetId`; Commerce owns only the resource relationship.
+- Product and merchant product DTOs resolve relative media content paths with Core's validated HTTP(S) resolver.
+- Product images/videos must be private ready MediaAssets; store logos/banners must be public ready image assets.
+- Product stock changes must use inventory adjustment/warehouse APIs; the legacy update argument is deprecated and ignored by the backend.
 
-This is a major API contract correction. Order creation is performed only by `checkout()`. Online payment is a separate operation created through `createPaymentSession()`. Product gallery media uses Media V1 `mediaAssetId`, not Storage `StoredFile.id`.
+Run from the package root:
+
+```powershell
+flutter pub get
+dart format lib test
+flutter analyze
+flutter test
+```
+
+The complete package removes the unexported duplicate files `lib/models/product_media.dart` and `lib/models/commerce_media_models.dart`.
+
+- Requires Flutter SDK `>=3.32.0` and Dart SDK `>=3.8.0 <4.0.0`.

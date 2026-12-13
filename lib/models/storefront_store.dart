@@ -6,8 +6,8 @@ class StorefrontStore {
   final String currency;
   final num defaultShippingFee;
   final num? freeShippingThreshold;
-  final String? logoStorageFileId;
-  final String? bannerStorageFileId;
+  final String? logoMediaAssetId;
+  final String? bannerMediaAssetId;
 
   const StorefrontStore({
     required this.id,
@@ -17,8 +17,8 @@ class StorefrontStore {
     required this.currency,
     this.defaultShippingFee = 0,
     this.freeShippingThreshold,
-    this.logoStorageFileId,
-    this.bannerStorageFileId,
+    this.logoMediaAssetId,
+    this.bannerMediaAssetId,
   });
 
   factory StorefrontStore.fromJson(Map<String, dynamic> json) {
@@ -30,18 +30,17 @@ class StorefrontStore {
       currency: json['currency']?.toString() ?? '',
       defaultShippingFee: _number(json['defaultShippingFee']),
       freeShippingThreshold: _nullableNumber(json['freeShippingThreshold']),
-      logoStorageFileId: json['logoStorageFileId']?.toString(),
-      bannerStorageFileId: json['bannerStorageFileId']?.toString(),
+      logoMediaAssetId: json['logoMediaAssetId']?.toString(),
+      bannerMediaAssetId: json['bannerMediaAssetId']?.toString(),
     );
   }
 
-  static num _number(Object? value) => value is num
-      ? value
-      : num.tryParse(value?.toString() ?? '') ?? 0;
+  static num _number(Object? value) =>
+      value is num ? value : num.tryParse(value?.toString() ?? '') ?? 0;
 
   static num? _nullableNumber(Object? value) => value == null
       ? null
       : value is num
-          ? value
-          : num.tryParse(value.toString());
+      ? value
+      : num.tryParse(value.toString());
 }

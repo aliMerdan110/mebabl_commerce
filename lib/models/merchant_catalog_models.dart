@@ -42,12 +42,16 @@ class MerchantStoreProduct {
   final int variantCount;
   final int variantStockQuantity;
 
-  factory MerchantStoreProduct.fromJson(CommerceJson json) {
+  factory MerchantStoreProduct.fromJson(
+    CommerceJson json, {
+    CommerceUrlResolver? resolveMediaUrl,
+  }) {
     Object? read(String key) => json[key] ?? json[_pascal(key)];
     String? optionalString(String key) {
       final value = read(key)?.toString().trim();
       return value == null || value.isEmpty ? null : value;
     }
+
     num number(String key) {
       final value = read(key);
       if (value is num) return value;
@@ -61,18 +65,27 @@ class MerchantStoreProduct {
       sku: optionalString('sku'),
       slug: optionalString('slug'),
       price: number('price'),
-      compareAtPrice: read('compareAtPrice') == null ? null : number('compareAtPrice'),
+      compareAtPrice: read('compareAtPrice') == null
+          ? null
+          : number('compareAtPrice'),
       currency: read('currency')?.toString() ?? '',
       stockQuantity: number('stockQuantity').toInt(),
-      trackInventory: read('trackInventory') is bool ? read('trackInventory') as bool : true,
+      trackInventory: read('trackInventory') is bool
+          ? read('trackInventory') as bool
+          : true,
       isActive: read('isActive') is bool ? read('isActive') as bool : false,
       categoryId: optionalString('categoryId'),
       primaryMediaAssetId: optionalString('primaryMediaAssetId'),
       images: read('images') is List
-          ? (read('images') as List).whereType<Map>().map((item) =>
-              CommerceProductImage.fromJson(
-                item.map((key, value) => MapEntry(key.toString(), value)),
-              )).toList(growable: false)
+          ? (read('images') as List)
+                .whereType<Map>()
+                .map(
+                  (item) => CommerceProductImage.fromJson(
+                    item.map((key, value) => MapEntry(key.toString(), value)),
+                    resolveUrl: resolveMediaUrl,
+                  ),
+                )
+                .toList(growable: false)
           : const [],
       createdAt: DateTime.tryParse(read('createdAt')?.toString() ?? ''),
       hasVariants: read('hasVariants') == true,
@@ -211,9 +224,8 @@ class MerchantProductOptionValueInput {
   CommerceJson toJson() => {'Value': value.trim(), 'Position': position};
 }
 
-String _pascal(String value) => value.isEmpty
-    ? value
-    : '${value[0].toUpperCase()}${value.substring(1)}';
+String _pascal(String value) =>
+    value.isEmpty ? value : '${value[0].toUpperCase()}${value.substring(1)}';
 
 int _intValue(Object? value) {
   if (value is int) return value;

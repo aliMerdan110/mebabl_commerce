@@ -1,3 +1,4 @@
+import 'commerce_advanced_models.dart';
 import 'product.dart';
 
 class ProductPage {
@@ -13,7 +14,10 @@ class ProductPage {
     required this.items,
   });
 
-  factory ProductPage.fromJson(Map<String, dynamic> json) {
+  factory ProductPage.fromJson(
+    Map<String, dynamic> json, {
+    CommerceUrlResolver? resolveMediaUrl,
+  }) {
     final rawItems = json['items'] as List<dynamic>? ?? const [];
     return ProductPage(
       page: (json['page'] as num?)?.toInt() ?? 1,
@@ -21,9 +25,12 @@ class ProductPage {
       totalCount: (json['totalCount'] as num?)?.toInt() ?? rawItems.length,
       items: rawItems
           .whereType<Map>()
-          .map((item) => Product.fromJson(
-                item.map((key, value) => MapEntry(key.toString(), value)),
-              ))
+          .map(
+            (item) => Product.fromJson(
+              item.map((key, value) => MapEntry(key.toString(), value)),
+              resolveMediaUrl: resolveMediaUrl,
+            ),
+          )
           .toList(growable: false),
     );
   }

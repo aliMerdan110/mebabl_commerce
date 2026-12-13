@@ -35,7 +35,6 @@ class CartItem {
     );
   }
 
-  static num _number(Object? value) => value is num
-      ? value
-      : num.tryParse(value?.toString() ?? '') ?? 0;
+  static num _number(Object? value) =>
+      value is num ? value : num.tryParse(value?.toString() ?? '') ?? 0;
 }

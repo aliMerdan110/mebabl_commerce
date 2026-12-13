@@ -1,7 +1,8 @@
 import 'commerce_advanced_models.dart';
 
 Object? _value(CommerceJson json, String camel, [String? pascal]) =>
-    json[camel] ?? json[pascal ?? '${camel[0].toUpperCase()}${camel.substring(1)}'];
+    json[camel] ??
+    json[pascal ?? '${camel[0].toUpperCase()}${camel.substring(1)}'];
 
 String _text(CommerceJson json, String camel, [String? pascal]) =>
     (_value(json, camel, pascal)?.toString() ?? '').trim();
@@ -18,46 +19,50 @@ int? _int(CommerceJson json, String camel, [String? pascal]) {
 
 class MerchantVerificationDocumentInput {
   const MerchantVerificationDocumentInput({
-    required this.storedFileId,
+    required this.mediaAssetId,
     required this.documentType,
     this.documentNumber,
     this.expiresAtUtc,
   });
 
-  final String storedFileId;
+  final String mediaAssetId;
   final String documentType;
   final String? documentNumber;
   final DateTime? expiresAtUtc;
 
   CommerceJson toJson() => {
-        'storedFileId': storedFileId,
-        'documentType': documentType,
-        if (documentNumber != null && documentNumber!.trim().isNotEmpty)
-          'documentNumber': documentNumber!.trim(),
-        if (expiresAtUtc != null)
-          'expiresAtUtc': expiresAtUtc!.toUtc().toIso8601String(),
-      };
+    'mediaAssetId': mediaAssetId,
+    'documentType': documentType,
+    if (documentNumber != null && documentNumber!.trim().isNotEmpty)
+      'documentNumber': documentNumber!.trim(),
+    if (expiresAtUtc != null)
+      'expiresAtUtc': expiresAtUtc!.toUtc().toIso8601String(),
+  };
 }
 
 class MerchantVerificationDocument {
   const MerchantVerificationDocument({
     required this.id,
     required this.documentType,
-    required this.storedFileId,
+    this.mediaAssetId,
     required this.status,
     this.reviewNote,
+    this.fileName,
     this.contentType,
     this.size,
+    this.contentUrl,
     this.expiresAtUtc,
   });
 
   final String id;
   final String documentType;
-  final String storedFileId;
+  final String? mediaAssetId;
   final String status;
   final String? reviewNote;
+  final String? fileName;
   final String? contentType;
   final int? size;
+  final String? contentUrl;
   final DateTime? expiresAtUtc;
 
   bool get isApproved => status.toLowerCase() == 'approved';
@@ -66,11 +71,13 @@ class MerchantVerificationDocument {
       MerchantVerificationDocument(
         id: _text(json, 'id'),
         documentType: _text(json, 'documentType'),
-        storedFileId: _text(json, 'storedFileId'),
+        mediaAssetId: _value(json, 'mediaAssetId')?.toString(),
         status: _text(json, 'status'),
         reviewNote: _value(json, 'reviewNote')?.toString(),
+        fileName: _value(json, 'fileName')?.toString(),
         contentType: _value(json, 'contentType')?.toString(),
         size: _int(json, 'size'),
+        contentUrl: _value(json, 'contentUrl')?.toString(),
         expiresAtUtc: _date(json, 'expiresAtUtc'),
       );
 }
@@ -121,7 +128,8 @@ class MerchantVerificationProfile {
   final List<MerchantVerificationDocument> documents;
 
   bool get isApproved => status.toLowerCase() == 'approved';
-  bool get isWaiting => const {'submitted', 'underreview'}.contains(status.toLowerCase());
+  bool get isWaiting =>
+      const {'submitted', 'underreview'}.contains(status.toLowerCase());
   bool get requiresInformation => status.toLowerCase() == 'requiresinformation';
 
   factory MerchantVerificationProfile.fromJson(CommerceJson json) =>
@@ -154,57 +162,63 @@ class MerchantVerificationProfile {
 
 class DeliveryDriverDocumentInput {
   const DeliveryDriverDocumentInput({
-    required this.storedFileId,
+    required this.mediaAssetId,
     required this.documentType,
     this.documentNumber,
     this.expiresAtUtc,
   });
 
-  final String storedFileId;
+  final String mediaAssetId;
   final String documentType;
   final String? documentNumber;
   final DateTime? expiresAtUtc;
 
   CommerceJson toJson() => {
-        'storedFileId': storedFileId,
-        'documentType': documentType,
-        if (documentNumber != null && documentNumber!.trim().isNotEmpty)
-          'documentNumber': documentNumber!.trim(),
-        if (expiresAtUtc != null)
-          'expiresAtUtc': expiresAtUtc!.toUtc().toIso8601String(),
-      };
+    'mediaAssetId': mediaAssetId,
+    'documentType': documentType,
+    if (documentNumber != null && documentNumber!.trim().isNotEmpty)
+      'documentNumber': documentNumber!.trim(),
+    if (expiresAtUtc != null)
+      'expiresAtUtc': expiresAtUtc!.toUtc().toIso8601String(),
+  };
 }
 
 class DeliveryDriverDocument {
   const DeliveryDriverDocument({
     required this.id,
     required this.documentType,
-    required this.storedFileId,
+    this.mediaAssetId,
     required this.status,
     this.reviewNote,
+    this.fileName,
     this.contentType,
     this.size,
+    this.contentUrl,
     this.expiresAtUtc,
   });
 
   final String id;
   final String documentType;
-  final String storedFileId;
+  final String? mediaAssetId;
   final String status;
   final String? reviewNote;
+  final String? fileName;
   final String? contentType;
   final int? size;
+  final String? contentUrl;
   final DateTime? expiresAtUtc;
 
   factory DeliveryDriverDocument.fromJson(CommerceJson json) =>
       DeliveryDriverDocument(
         id: _text(json, 'id'),
         documentType: _text(json, 'documentType'),
-        storedFileId: _text(json, 'storedFileId'),
+        mediaAssetId: _value(json, 'mediaAssetId')?.toString(),
         status: _text(json, 'status'),
         reviewNote: _value(json, 'reviewNote')?.toString(),
+        fileName: _value(json, 'fileName')?.toString(),
         contentType: _value(json, 'contentType')?.toString(),
         size: _int(json, 'size'),
+        contentUrl: _value(json, 'contentUrl')?.toString(),
         expiresAtUtc: _date(json, 'expiresAtUtc'),
       );
 }
@@ -312,17 +326,17 @@ class DeliveryAssignment {
   final String? driverName;
 
   factory DeliveryAssignment.fromJson(CommerceJson json) => DeliveryAssignment(
-        id: _text(json, 'id'),
-        shipmentId: _text(json, 'shipmentId'),
-        merchantOrderId: _text(json, 'merchantOrderId'),
-        shipmentStatus: _text(json, 'shipmentStatus'),
-        assignmentStatus: _text(json, 'assignmentStatus'),
-        carrier: _text(json, 'carrier'),
-        trackingNumber: _value(json, 'trackingNumber')?.toString(),
-        assignedAtUtc: _date(json, 'assignedAtUtc'),
-        respondedAtUtc: _date(json, 'respondedAtUtc'),
-        notes: _value(json, 'notes')?.toString(),
-        driverId: _value(json, 'driverId')?.toString(),
-        driverName: _value(json, 'driverName')?.toString(),
-      );
+    id: _text(json, 'id'),
+    shipmentId: _text(json, 'shipmentId'),
+    merchantOrderId: _text(json, 'merchantOrderId'),
+    shipmentStatus: _text(json, 'shipmentStatus'),
+    assignmentStatus: _text(json, 'assignmentStatus'),
+    carrier: _text(json, 'carrier'),
+    trackingNumber: _value(json, 'trackingNumber')?.toString(),
+    assignedAtUtc: _date(json, 'assignedAtUtc'),
+    respondedAtUtc: _date(json, 'respondedAtUtc'),
+    notes: _value(json, 'notes')?.toString(),
+    driverId: _value(json, 'driverId')?.toString(),
+    driverName: _value(json, 'driverName')?.toString(),
+  );
 }

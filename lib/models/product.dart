@@ -53,12 +53,21 @@ class Product {
     this.updatedAt,
   });
 
-  factory Product.fromJson(Map<String, dynamic> json) {
+  factory Product.fromJson(
+    Map<String, dynamic> json, {
+    CommerceUrlResolver? resolveMediaUrl,
+  }) {
     final rawImages = json['images'] ?? json['Images'];
     final parsedImages = rawImages is List
-        ? rawImages.whereType<Map>().map((value) => CommerceProductImage.fromJson(
-            value.map((key, item) => MapEntry(key.toString(), item)),
-          )).toList(growable: false)
+        ? rawImages
+              .whereType<Map>()
+              .map(
+                (value) => CommerceProductImage.fromJson(
+                  value.map((key, item) => MapEntry(key.toString(), item)),
+                  resolveUrl: resolveMediaUrl,
+                ),
+              )
+              .toList(growable: false)
         : const <CommerceProductImage>[];
 
     return Product(
@@ -82,7 +91,8 @@ class Product {
       hasVariants: json['hasVariants'] as bool? ?? false,
       variantCount: _number(json['variantCount']).toInt(),
       isActive: json['isActive'] as bool? ?? true,
-      createdAt: _date(json['createdAt']) ??
+      createdAt:
+          _date(json['createdAt']) ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       updatedAt: _date(json['updatedAt']),
     );
@@ -98,15 +108,14 @@ class Product {
     return result == null || result.isEmpty ? null : result;
   }
 
-  static num _number(Object? value) => value is num
-      ? value
-      : num.tryParse(value?.toString() ?? '') ?? 0;
+  static num _number(Object? value) =>
+      value is num ? value : num.tryParse(value?.toString() ?? '') ?? 0;
 
   static num? _nullableNumber(Object? value) => value == null
       ? null
       : value is num
-          ? value
-          : num.tryParse(value.toString());
+      ? value
+      : num.tryParse(value.toString());
 
   static DateTime? _date(Object? value) {
     if (value == null) return null;
